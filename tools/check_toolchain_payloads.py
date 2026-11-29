@@ -43,7 +43,8 @@ def main() -> int:
     if found:
         print(
             "error: the toolchain payloads are incomplete; build them with tools/build_toolchains.sh "
-            "(or tools/build_toolchains.ps1 on Windows) before packaging the kit",
+            "(or tools/build_toolchains.ps1 on Windows), plus tools/build_toolchains_macos.py "
+            "and tools/toolchains/register_macos.py for macOS, before packaging the kit",
             file=sys.stderr,
         )
         return 1

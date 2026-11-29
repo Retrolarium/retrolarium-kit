@@ -3,11 +3,11 @@
 ## Decision
 
 The current public binary distribution is the Windows Studio package only. Linux
-payloads and wheels are development builds and are not part of that release. The
-current Linux recipe links glibc statically; publishing a Linux wheel requires a
-separate distribution review, complete LGPL notices and corresponding
-source/relinking material, or a reviewed alternative linkage. Do not infer Linux
-release readiness from passing development tests.
+and macOS payloads and wheels are development builds and are not part of that
+release. The current Linux recipe links glibc statically; publishing a Linux
+wheel requires a separate distribution review, complete LGPL notices and
+corresponding source/relinking material, or a reviewed alternative linkage. Do
+not infer Linux release readiness from passing development tests.
 
 `retrolarium-kit` owns the compiler identities required by its generated and
 authoring projects. A normal wheel installation carries the payload bytes; first
@@ -18,11 +18,11 @@ access and no fallback to an uncontrolled `PATH` executable.
 The release is deliberately smaller than the full set of toolchains the game
 disassemblies have used over time:
 
-| Suite       | Component    | Identity                 | Windows x86-64 | Linux x86-64 |
-| ----------- | ------------ | ------------------------ | -------------: | -----------: |
-| `nes`       | ca65 + ld65  | cc65 2.19, Git `0fca835` |       complete |     complete |
-| `megadrive` | Flamewing AS | 1.42 Beta, build 212     |       complete |     complete |
-| `megadrive` | p2bin        | Clownacy `e26d8aa8...`   |       complete |     complete |
+| Suite       | Component    | Identity                 | Windows x86-64 | Linux x86-64 | macOS x86-64 |
+| ----------- | ------------ | ------------------------ | -------------: | -----------: | -----------: |
+| `nes`       | ca65 + ld65  | cc65 2.19, Git `0fca835` |       complete |     complete |  development |
+| `megadrive` | Flamewing AS | 1.42 Beta, build 212     |       complete |     complete |  development |
+| `megadrive` | p2bin        | Clownacy `e26d8aa8...`   |       complete |     complete |  development |
 
 This covers Castle Excellent, Castlequest, Doraemon, Pac-Man, SMB1 and Solomon's
 Key on NES, plus the Flicky and Alien Soldier AS/p2bin build contract. It also
@@ -46,8 +46,8 @@ assembler.
 
 ## How the payloads are built
 
-Every payload is built from source by `tools/toolchains/build.sh`, in the image
-of `tools/toolchains/Dockerfile`, for both hosts in one run:
+Windows and Linux payloads are built from source by `tools/toolchains/build.sh`,
+in the image of `tools/toolchains/Dockerfile`, for both hosts in one run:
 
 - cc65's `ca65` and `ld65` from <https://github.com/cc65/cc65> at commit
   `0fca83500b1a32fa1758bf2484562a00381f5642`, with the build id `Git 0fca835`;
@@ -78,6 +78,40 @@ The payloads are not tracked. A wheel must carry them, so run
 `python tools/check_toolchain_payloads.py` before `python -m build` or
 `uv build`: it fails, naming every missing or changed file and the script that
 builds them, when the payloads are incomplete.
+
+## macOS development payloads
+
+The separate `tools/toolchains/build-macos.sh` recipe builds the same pinned
+sources for **macOS x86-64, deployment target 10.13**, using the existing local
+Longreach `qt5-macos-amd64-llvm21` SDK. It does not download or build that SDK.
+The manifest records its immutable image ID and source commits under
+`host_build_environments.macos-x86_64`. Apple Silicon and earlier macOS versions
+have not been accepted by this gate.
+
+Build into an ignored/private directory with the SDK already installed locally:
+
+```sh
+python tools/build_toolchains_macos.py --out build/toolchains-macos
+python tools/toolchains/register_macos.py \
+    --payloads build/toolchains-macos/macos-x86_64 \
+    --build-record build/toolchains-macos/macos-build.json
+python tools/check_toolchain_payloads.py
+```
+
+The wrapper resolves the local image to its immutable ID before starting the
+container. Its output contains `macos-build.json` and seven payload files:
+`ca65`, `ld65`, `asl`, `p2bin` and three AS message catalogs. Registration
+checks sizes, hashes, source pins and Mach-O x86-64 identities before adding the
+host. The existing Windows/Linux records remain unchanged; regenerating them
+with `write_manifest.py` preserves separately registered hosts. Changing a
+component source pin requires rebuilding its separately registered hosts too.
+
+The materialized tools have executed on macOS 10.13.6: ca65/ld65 built an exact
+two-byte synthetic NES image, and AS/p2bin built an exact four-byte synthetic
+68000 image. These ROM-free probes establish native execution, not acceptance of
+every game or readiness of a distributable macOS application package. AS uses
+the same complete GPL corresponding-source archive as the other hosts. Payload
+binaries and local build records remain ignored by Git.
 
 ## Rights and provenance
 

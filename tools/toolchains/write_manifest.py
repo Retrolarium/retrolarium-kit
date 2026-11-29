@@ -125,6 +125,28 @@ def build_environment() -> dict:
     return {"image": image.group(1), "debian_snapshot": snapshot.group(1), "dockerfile": "tools/toolchains/Dockerfile"}
 
 
+def preserve_other_hosts(manifest: dict, previous: dict) -> None:
+    """A Windows/Linux rebuild must retain separately built macOS payloads."""
+    preserved = set()
+    for name, old in previous.get("components", {}).items():
+        extra = set(old.get("hosts", {})) - set(HOSTS)
+        if not extra:
+            continue
+        current = manifest["components"].get(name)
+        if current is None or any(old.get(key) != current.get(key) for key in ("source", "version")):
+            raise ValueError(f"Rebuild separately registered hosts after changing {name} source pins")
+        for host in extra:
+            current["hosts"][host] = old["hosts"][host]
+            if host in old.get("corresponding_sources", {}):
+                current.setdefault("corresponding_sources", {})[host] = old["corresponding_sources"][host]
+            preserved.add(host)
+    for host in preserved:
+        if host in previous.get("distribution", {}):
+            manifest["distribution"][host] = previous["distribution"][host]
+        if host in previous.get("host_build_environments", {}):
+            manifest.setdefault("host_build_environments", {})[host] = previous["host_build_environments"][host]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--release", default="2026.10.11")
@@ -133,12 +155,15 @@ def main() -> int:
         "schema": "retrolarium.build-toolchains",
         "schema_version": 1,
         "release": arguments.release,
-        "distribution": DISTRIBUTION,
+        "distribution": dict(DISTRIBUTION),
         "build_environment": build_environment(),
         "suites": {"nes": {"components": ["cc65"]}, "megadrive": {"components": ["asl", "p2bin"]}},
         "components": {name: component(definition) for name, definition in COMPONENTS.items()},
     }
-    (TOOLCHAINS / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    existing = TOOLCHAINS / "manifest.json"
+    if existing.is_file():
+        preserve_other_hosts(manifest, json.loads(existing.read_text(encoding="utf-8")))
+    existing.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"wrote {TOOLCHAINS / 'manifest.json'}")
     return 0
 

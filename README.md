@@ -330,8 +330,9 @@ it.
 
 The kit carries the assemblers the game repositories build with: cc65's `ca65`
 and `ld65` for the NES, the AS macro assembler and `p2bin` for the Mega Drive,
-for Windows x86-64 and Linux x86-64. Nothing is downloaded at first use: the
-commands copy hash-verified files into a writable cache.
+for Windows x86-64, Linux x86-64 and macOS x86-64. Linux and macOS payloads are
+development builds. Nothing is downloaded at first use: the commands copy
+hash-verified files into a writable cache.
 
 The assemblers are built here, not taken from elsewhere:
 `tools/build_toolchains.ps1` builds them in Docker (`tools/toolchains/`) from
@@ -348,6 +349,12 @@ rltool build-tools status
 rltool build-tools path nes ca65
 rltool build-tools path megadrive asl
 ```
+
+macOS development payloads use the separate
+`python tools/build_toolchains_macos.py --out build/toolchains-macos` recipe
+with an existing local Longreach SDK. Register its output with
+`tools/toolchains/register_macos.py`; see the commands and native acceptance
+limits in [docs/toolchains.md](docs/toolchains.md).
 
 Python build integrations use the public API instead of a repository-local
 `bin/` directory:
@@ -654,9 +661,10 @@ a manifest without a bundled recipe fails with the `--container` to add.
 Build or install the kit from a checkout of this repository. A wheel carries the
 assembler payloads, which are not tracked: build them first with
 `tools/build_toolchains.ps1` (Windows) or `tools/build_toolchains.sh` (Linux,
-macOS), and check them with `python tools/check_toolchain_payloads.py`, which
-fails when any file the manifest pins is missing or differs
-([docs/toolchains.md](docs/toolchains.md)):
+macOS). Add the macOS payloads with `tools/build_toolchains_macos.py` and
+`tools/toolchains/register_macos.py`, then check them with
+`python tools/check_toolchain_payloads.py`, which fails when any file the
+manifest pins is missing or differs ([docs/toolchains.md](docs/toolchains.md)):
 
 ```powershell
 python -m pip install .

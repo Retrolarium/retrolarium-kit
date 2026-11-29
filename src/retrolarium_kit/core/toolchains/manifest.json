@@ -4,7 +4,8 @@
   "release": "2026.10.11",
   "distribution": {
     "windows-x86_64": "Windows Studio release payloads",
-    "linux-x86_64": "Development only; public Linux distribution requires a separate glibc licensing/linkage review"
+    "linux-x86_64": "Development only; public Linux distribution requires a separate glibc licensing/linkage review",
+    "macos-x86_64": "macOS x86_64 development payloads; deployment target 10.13"
   },
   "build_environment": {
     "image": "debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
@@ -73,6 +74,28 @@
               "executable": true
             }
           ]
+        },
+        "macos-x86_64": {
+          "commands": {
+            "ca65": "cc65/ca65",
+            "ld65": "cc65/ld65"
+          },
+          "files": [
+            {
+              "package_path": "payloads/macos-x86_64/cc65/ca65",
+              "install_path": "cc65/ca65",
+              "size": 248376,
+              "sha256": "258814ca8d7346fbf7edbf8fe8dd31402f3e529afa61e7bce6fcaad1e6cf60cb",
+              "executable": true
+            },
+            {
+              "package_path": "payloads/macos-x86_64/cc65/ld65",
+              "install_path": "cc65/ld65",
+              "size": 149880,
+              "sha256": "29e0f6d85c56d1f93ef352a3e10b8cfc4331165a7b070c9241f82d9cd588af69",
+              "executable": true
+            }
+          ]
         }
       }
     },
@@ -94,6 +117,13 @@
           "sha256": "355b67422db3c61511d224019347b5e83c89359830570d68dd57841087697aef"
         },
         "linux-x86_64": {
+          "revision": "721a327a803585e2d1f59acac93cbd0768213d06",
+          "source_url": "https://github.com/flamewing/asl-releases/archive/721a327a803585e2d1f59acac93cbd0768213d06.tar.gz",
+          "package_path": "sources/asl-flamewing-721a327a803585e2d1f59acac93cbd0768213d06.tar.gz",
+          "size": 3182214,
+          "sha256": "355b67422db3c61511d224019347b5e83c89359830570d68dd57841087697aef"
+        },
+        "macos-x86_64": {
           "revision": "721a327a803585e2d1f59acac93cbd0768213d06",
           "source_url": "https://github.com/flamewing/asl-releases/archive/721a327a803585e2d1f59acac93cbd0768213d06.tar.gz",
           "package_path": "sources/asl-flamewing-721a327a803585e2d1f59acac93cbd0768213d06.tar.gz",
@@ -171,6 +201,41 @@
               "sha256": "c6428057293bd2542a4c47c0fe85ea8346b9905588e80ccab7226035ba0080dd"
             }
           ]
+        },
+        "macos-x86_64": {
+          "commands": {
+            "asl": "asl/asl"
+          },
+          "environment": {
+            "AS_MSGPATH": "asl"
+          },
+          "files": [
+            {
+              "package_path": "payloads/macos-x86_64/asl/asl",
+              "install_path": "asl/asl",
+              "size": 2356440,
+              "sha256": "e4164c07d078240ddfaff74dff78c47ee1722ed162baae3be1077e9ce9bef3e9",
+              "executable": true
+            },
+            {
+              "package_path": "payloads/macos-x86_64/asl/as.msg",
+              "install_path": "asl/as.msg",
+              "size": 26005,
+              "sha256": "c359ab2b8b894bcd6bf912f0e36839c11141d7f70d560b44823ab25dc0124f37"
+            },
+            {
+              "package_path": "payloads/macos-x86_64/asl/cmdarg.msg",
+              "install_path": "asl/cmdarg.msg",
+              "size": 307,
+              "sha256": "371b06c672c25ea23513902e5f7aff889f61c0f213ffe1ddceb065b7df26c5ff"
+            },
+            {
+              "package_path": "payloads/macos-x86_64/asl/ioerrs.msg",
+              "install_path": "asl/ioerrs.msg",
+              "size": 2862,
+              "sha256": "c6428057293bd2542a4c47c0fe85ea8346b9905588e80ccab7226035ba0080dd"
+            }
+          ]
         }
       }
     },
@@ -211,7 +276,33 @@
               "executable": true
             }
           ]
+        },
+        "macos-x86_64": {
+          "commands": {
+            "p2bin": "p2bin/p2bin"
+          },
+          "files": [
+            {
+              "package_path": "payloads/macos-x86_64/p2bin/p2bin",
+              "install_path": "p2bin/p2bin",
+              "size": 36672,
+              "sha256": "77bd90f91ccd4c783389b3c915a9bf8727965392fe0bac06c330dfc828012059",
+              "executable": true
+            }
+          ]
         }
+      }
+    }
+  },
+  "host_build_environments": {
+    "macos-x86_64": {
+      "builder_image": "sha256:1a092d89547ddc4b598bdf1bf1a9aaf2c6035f3ff9bc3e172ddd6a03c2e84ea9",
+      "deployment_target": "10.13",
+      "recipe": "tools/toolchains/build-macos.sh",
+      "source_commits": {
+        "cc65": "0fca83500b1a32fa1758bf2484562a00381f5642",
+        "p2bin": "e26d8aa8c43e285bac5e3b7df3be1adae515994f",
+        "asl": "721a327a803585e2d1f59acac93cbd0768213d06"
       }
     }
   }

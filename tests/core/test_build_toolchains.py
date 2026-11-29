@@ -31,6 +31,7 @@ class BuildToolchainTests(unittest.TestCase):
         self.assertEqual(normalize_host("Windows", "AMD64"), "windows-x86_64")
         self.assertEqual(normalize_host("Linux", "x86_64"), "linux-x86_64")
         self.assertEqual(normalize_host("Darwin", "arm64"), "macos-aarch64")
+        self.assertEqual(normalize_host("Darwin", "x86_64"), "macos-x86_64")
 
     def test_manifest_exposes_the_two_console_suites(self) -> None:
         manifest = load_build_toolchain_manifest()
@@ -38,16 +39,16 @@ class BuildToolchainTests(unittest.TestCase):
         self.assertEqual(set(manifest["suites"]), {"nes", "megadrive"})
         self.assertEqual(manifest["suites"]["nes"]["components"], ["cc65"])
         self.assertEqual(manifest["suites"]["megadrive"]["components"], ["asl", "p2bin"])
-        # Both hosts' AS builds come from the one source archive the kit
+        # All hosts' AS builds come from the one source archive the kit
         # ships, and every component names the script that builds it.
         sources = manifest["components"]["asl"]["corresponding_sources"]
         self.assertEqual(
             {source["revision"] for source in sources.values()}, {"721a327a803585e2d1f59acac93cbd0768213d06"}
         )
-        self.assertEqual(set(sources), {"windows-x86_64", "linux-x86_64"})
+        self.assertEqual(set(sources), {"windows-x86_64", "linux-x86_64", "macos-x86_64"})
         for component in manifest["components"].values():
             self.assertEqual(component["build"], "tools/toolchains/build.sh")
-            self.assertEqual(set(component["hosts"]), {"windows-x86_64", "linux-x86_64"})
+            self.assertEqual(set(component["hosts"]), {"windows-x86_64", "linux-x86_64", "macos-x86_64"})
 
     @needs_payloads
     def test_built_payloads_pass_every_hash_on_both_hosts(self) -> None:
