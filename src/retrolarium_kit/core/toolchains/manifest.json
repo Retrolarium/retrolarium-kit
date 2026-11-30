@@ -5,7 +5,8 @@
   "distribution": {
     "windows-x86_64": "Windows Studio release payloads",
     "linux-x86_64": "Development only; public Linux distribution requires a separate glibc licensing/linkage review",
-    "macos-x86_64": "macOS x86_64 development payloads; deployment target 10.13"
+    "macos-x86_64": "macOS x86_64 development payloads; deployment target 10.13",
+    "windows-x86": "Experimental XP-compatible PE32 payloads; local GUI acceptance on XP SP3 and Win7 SP1"
   },
   "build_environment": {
     "image": "debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171",
@@ -96,6 +97,36 @@
               "executable": true
             }
           ]
+        },
+        "windows-x86": {
+          "commands": {
+            "ca65": "cc65/ca65.exe",
+            "ld65": "cc65/ld65.exe"
+          },
+          "files": [
+            {
+              "package_path": "payloads/windows-x86/cc65/ca65.exe",
+              "install_path": "cc65/ca65.exe",
+              "size": 195584,
+              "sha256": "f803cbd0e38ceccb3da5c43c30acae6c1748219eae9a47c560a87277639a3b71",
+              "executable": true
+            },
+            {
+              "package_path": "payloads/windows-x86/cc65/ld65.exe",
+              "install_path": "cc65/ld65.exe",
+              "size": 119808,
+              "sha256": "59a98a86001b71557c167d7ca6b7ae3fc32298424d061e1521d6131e4ef418f7",
+              "executable": true
+            },
+            {
+              "package_path": "payloads/windows-x86/cc65/msvcr100.dll",
+              "install_path": "cc65/msvcr100.dll",
+              "size": 770384,
+              "sha256": "1221a09484964a6f38af5e34ee292b9afefccb3dc6e55435fd3aaf7c235d9067",
+              "executable": false
+            }
+          ],
+          "binary_architecture": "x86"
         }
       }
     },
@@ -129,6 +160,14 @@
           "package_path": "sources/asl-flamewing-721a327a803585e2d1f59acac93cbd0768213d06.tar.gz",
           "size": 3182214,
           "sha256": "355b67422db3c61511d224019347b5e83c89359830570d68dd57841087697aef"
+        },
+        "windows-x86": {
+          "revision": "721a327a803585e2d1f59acac93cbd0768213d06+xp-checked-strcpy",
+          "source_url": "package:sources/asl-xp-local.tar.gz",
+          "package_path": "sources/asl-xp-local.tar.gz",
+          "size": 3165730,
+          "sha256": "680b5105df7258b0c2928b8b52982f720c79c653a4f3004e4c235c00b9117e54",
+          "upstream_source_url": "https://github.com/flamewing/asl-releases/archive/721a327a803585e2d1f59acac93cbd0768213d06.tar.gz"
         }
       },
       "hosts": {
@@ -236,6 +275,49 @@
               "sha256": "c6428057293bd2542a4c47c0fe85ea8346b9905588e80ccab7226035ba0080dd"
             }
           ]
+        },
+        "windows-x86": {
+          "commands": {
+            "asl": "asl/asl.exe"
+          },
+          "files": [
+            {
+              "package_path": "payloads/windows-x86/asl/as.msg",
+              "install_path": "asl/as.msg",
+              "size": 26005,
+              "sha256": "c359ab2b8b894bcd6bf912f0e36839c11141d7f70d560b44823ab25dc0124f37",
+              "executable": false
+            },
+            {
+              "package_path": "payloads/windows-x86/asl/asl.exe",
+              "install_path": "asl/asl.exe",
+              "size": 2043904,
+              "sha256": "91ba4f5d4e75f0542c7765651b668c3e03e4281445d2b16a7a139a045827a351",
+              "executable": true
+            },
+            {
+              "package_path": "payloads/windows-x86/asl/cmdarg.msg",
+              "install_path": "asl/cmdarg.msg",
+              "size": 307,
+              "sha256": "371b06c672c25ea23513902e5f7aff889f61c0f213ffe1ddceb065b7df26c5ff",
+              "executable": false
+            },
+            {
+              "package_path": "payloads/windows-x86/asl/ioerrs.msg",
+              "install_path": "asl/ioerrs.msg",
+              "size": 2862,
+              "sha256": "c6428057293bd2542a4c47c0fe85ea8346b9905588e80ccab7226035ba0080dd",
+              "executable": false
+            },
+            {
+              "package_path": "payloads/windows-x86/asl/msvcr100.dll",
+              "install_path": "asl/msvcr100.dll",
+              "size": 770384,
+              "sha256": "1221a09484964a6f38af5e34ee292b9afefccb3dc6e55435fd3aaf7c235d9067",
+              "executable": false
+            }
+          ],
+          "binary_architecture": "x86"
         }
       }
     },
@@ -290,6 +372,28 @@
               "executable": true
             }
           ]
+        },
+        "windows-x86": {
+          "commands": {
+            "p2bin": "p2bin/p2bin.exe"
+          },
+          "files": [
+            {
+              "package_path": "payloads/windows-x86/p2bin/msvcr100.dll",
+              "install_path": "p2bin/msvcr100.dll",
+              "size": 770384,
+              "sha256": "1221a09484964a6f38af5e34ee292b9afefccb3dc6e55435fd3aaf7c235d9067",
+              "executable": false
+            },
+            {
+              "package_path": "payloads/windows-x86/p2bin/p2bin.exe",
+              "install_path": "p2bin/p2bin.exe",
+              "size": 33280,
+              "sha256": "db0a0837a2026d8e4e37bbbe879f70052ae1372c91fcb56fa9689411bab56354",
+              "executable": true
+            }
+          ],
+          "binary_architecture": "x86"
         }
       }
     }
@@ -304,6 +408,17 @@
         "p2bin": "e26d8aa8c43e285bac5e3b7df3be1adae515994f",
         "asl": "721a327a803585e2d1f59acac93cbd0768213d06"
       }
+    },
+    "windows-x86": {
+      "builder_image": "sha256:4b7b12ac41b853475a81347e58391eef0b18062b41f69b34fe2368c030334e82",
+      "longreach_commit": "affde7c0e6b85c12c2310c7b166a070265012e41",
+      "recipe": "tools/toolchains/build-windows-x86.sh",
+      "source_commits": {
+        "cc65": "0fca83500b1a32fa1758bf2484562a00381f5642",
+        "asl": "721a327a803585e2d1f59acac93cbd0768213d06",
+        "p2bin": "e26d8aa8c43e285bac5e3b7df3be1adae515994f"
+      },
+      "crt_sha256": "1221a09484964a6f38af5e34ee292b9afefccb3dc6e55435fd3aaf7c235d9067"
     }
   }
 }

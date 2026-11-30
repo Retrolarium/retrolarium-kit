@@ -173,3 +173,33 @@ Neither the source checkout nor the resulting image is tracked here.
    directory hidden.
 2. Add modified AS and historical Shining Force profiles only alongside exact
    build fixtures and their complete GPL corresponding sources.
+
+## Experimental Windows x86 payloads
+
+An opt-in `windows-x86` host adds ca65/ld65, ASL and p2bin built with the
+Longreach Qt i386 XP SDK (LLVM 21.1.8). Existing Windows x64, Linux and macOS
+entries are preserved. Core selects x86 payloads for a 32-bit Windows Python,
+including when the native OS is 64-bit; explicit host arguments remain exact.
+
+```powershell
+python tools/build_toolchains_windows_x86.py --qt-kit path/to/longreach-qt --crt path/to/licensed/msvcr100.dll
+python tools/toolchains/register_windows_x86.py --payloads build/toolchains-windows-x86/payloads/windows-x86 --build-record build/toolchains-windows-x86/windows-x86-build.json
+python tools/check_toolchain_payloads.py
+```
+
+The CRT is the licensed Microsoft VC100 x86 build whose SHA-256 is
+`1221a09484964a6f38af5e34ee292b9afefccb3dc6e55435fd3aaf7c235d9067`. It is
+supplied explicitly, copied beside each component, and pinned in the manifest.
+Payload executables and DLLs remain ignored build output.
+
+The x86 ASL source archive includes `tools/toolchains/asl-x86-crt.patch`: its
+checked `strcpy` implementation and all callers are renamed together to avoid a
+CRT import collision. The checks remain present. ANSI stdio is enabled for
+correct 64-bit listing formats. Other platforms retain the original
+corresponding-source archive. The manifest's per-host build record identifies
+the exact SDK image, Longreach commit and pinned input commits.
+
+Local acceptance used real Studio GUI workflows on XP SP3 x86 and Win7 SP1 x64
+with the same x86 Python and tool payloads. Private ROMs and evidence remain
+local. This does not establish installer, emulator, all filesystems or hardware
+compatibility. Security, race and ACL suites run on GitHub only.

@@ -1,0 +1,590 @@
+--- a/as.c
++++ b/as.c
+@@ -1127,7 +1127,7 @@
+             if (Lauf == NULL) {
+                 *buffer = '\0';
+             } else {
+-                strcpy(buffer, Lauf->Content);
++                as_checked_strcpy(buffer, Lauf->Content);
+                 Lauf = Lauf->Next;
+                 for (z = 2; z <= ParIter && Lauf != NULL; z++) {
+                     strmaxcat(buffer, ",", sizeof(buffer));
+@@ -2354,11 +2354,11 @@
+     if (*OpPart.str.p_str == '!') {
+         SearchMacros = False;
+         StrCompCutLeft(&OpPart, 1);
+-        strcpy(pLOpPart, OpPart.str.p_str);
++        as_checked_strcpy(pLOpPart, OpPart.str.p_str);
+     } else {
+         SearchMacros = True;
+         ExpandStrSymbol(pLOpPart, STRINGSIZE, &OpPart);
+-        strcpy(OpPart.str.p_str, pLOpPart);
++        as_checked_strcpy(OpPart.str.p_str, pLOpPart);
+     }
+     NLS_UpString(OpPart.str.p_str);
+ 
+@@ -2663,7 +2663,7 @@
+ 
+         OpPart.str.p_str[--OpPart.Pos.Len] = '\0';
+         AppendArg(strlen(EmptyArg));
+-        strcpy(ArgStr[ArgCnt].str.p_str, EmptyArg);
++        as_checked_strcpy(ArgStr[ArgCnt].str.p_str, EmptyArg);
+         ArgStr[ArgCnt].Pos = ArgPart.Pos;
+     }
+ 
+@@ -4390,7 +4390,7 @@
+         strmaxcpy(Dummy, Env ? Env : "Y", STRINGSIZE);
+         if (as_toupper(Dummy[0]) == 'N') {
+         } else {
+-            strcpy(CursUp, " [A");
++            as_checked_strcpy(CursUp, " [A");
+             CursUp[0] = Char_ESC;
+         }
+         break;
+@@ -4417,7 +4417,7 @@
+     MacroOutput     = False;
+     MacProOutput    = False;
+     CodeOutput      = True;
+-    strcpy(ErrorPath, "!2");
++    as_checked_strcpy(ErrorPath, "!2");
+     MsgIfRepass           = False;
+     QuietMode             = False;
+     NumericErrors         = False;
+@@ -4466,7 +4466,7 @@
+ 
+     GlobErrFlag = False;
+     if (ErrorPath[0] != '\0') {
+-        strcpy(ErrorName, ErrorPath);
++        as_checked_strcpy(ErrorName, ErrorPath);
+         unlink(ErrorName);
+     }
+ 
+--- a/asmerr.c
++++ b/asmerr.c
+@@ -946,7 +946,7 @@
+         Warning = False;
+     }
+ 
+-    strcpy(ErrStr[ErrStrCount], pLeadIn);
++    as_checked_strcpy(ErrStr[ErrStrCount], pLeadIn);
+     p = GetErrorPos();
+     if (p) {
+         l = strlen(p) - 1;
+@@ -981,7 +981,7 @@
+         if (GNUErrors) {
+             strmaxcat(ErrStr[ErrStrCount], " '", STRINGSIZE);
+         } else {
+-            strcpy(ErrStr[++ErrStrCount], pLeadIn);
++            as_checked_strcpy(ErrStr[++ErrStrCount], pLeadIn);
+         }
+         strmaxcat(ErrStr[ErrStrCount], pExtendError, STRINGSIZE);
+         if (GNUErrors) {
+@@ -989,10 +989,10 @@
+         }
+     }
+     if ((ExtendErrors > 1) || ((ExtendErrors > 0) && pLineComp)) {
+-        strcpy(ErrStr[++ErrStrCount], "");
++        as_checked_strcpy(ErrStr[++ErrStrCount], "");
+         GenLineForMarking(ErrStr[ErrStrCount], STRINGSIZE, OneLine.p_str, pLeadIn);
+         if (pLineComp) {
+-            strcpy(ErrStr[++ErrStrCount], "");
++            as_checked_strcpy(ErrStr[++ErrStrCount], "");
+             GenLineMarker(ErrStr[ErrStrCount], STRINGSIZE, '~', pLineComp, pLeadIn);
+         }
+     }
+--- a/asmpars.c
++++ b/asmpars.c
+@@ -575,7 +575,7 @@
+             SHA1Final(results, &sha);
+             SHA1ToHexString(results, TmpSymCounterVal);
+         }
+-        strcpy(Dest, TmpSymCounterVal);
++        as_checked_strcpy(Dest, TmpSymCounterVal);
+         Result = TRUE;
+     }
+ 
+@@ -3772,11 +3772,11 @@
+ 
+     for (FileZ = 0; FileZ < GetFileCount(); FileZ++) {
+         First = True;
+-        strcpy(LineAcc, "  ");
++        as_checked_strcpy(LineAcc, "  ");
+         for (pCross = SymbolEntry->RefList; pCross; pCross = pCross->Next) {
+             if (pCross->FileNum == FileZ) {
+                 if (First) {
+-                    strcpy(h, " ");
++                    as_checked_strcpy(h, " ");
+                     strmaxcat(h, getmessage(Num_ListCrossFileName), STRINGSIZE);
+                     strmaxcat(h, GetFileName(FileZ), STRINGSIZE);
+                     strmaxcat(h, " :", STRINGSIZE);
+@@ -3791,7 +3791,7 @@
+                 }
+                 if (strlen(LineAcc) >= 72) {
+                     WrLstLine(LineAcc);
+-                    strcpy(LineAcc, "  ");
++                    as_checked_strcpy(LineAcc, "  ");
+                 }
+             }
+         }
+--- a/asmsub.c
++++ b/asmsub.c
+@@ -1247,7 +1247,7 @@
+                     s, sizeof(s), "  %s%s%s", getmessage(Num_ListSegListHead1),
+                     SegNames[z], getmessage(Num_ListSegListHead2));
+             WrLstLine(s);
+-            strcpy(s, "  ");
++            as_checked_strcpy(s, "  ");
+             l = strlen(SegNames[z]) + strlen(getmessage(Num_ListSegListHead1))
+                 + strlen(getmessage(Num_ListSegListHead2));
+             for (z2 = 0; z2 < l; z2++) {
+--- a/bpemu.c
++++ b/bpemu.c
+@@ -316,7 +316,7 @@
+     memcpy(Name, Mask, pos - Mask);
+     while (res == 0) {
+         if ((blk.ff_attrib & (FA_LABEL | FA_DIREC)) == 0) {
+-            strcpy(Name + (pos - Mask), blk.ff_name);
++            as_checked_strcpy(Name + (pos - Mask), blk.ff_name);
+             callback(Name);
+         }
+         res = findnext(&blk);
+@@ -342,7 +342,7 @@
+     pos = pos ? pos + 1 : Mask;
+     memcpy(Name, Mask, pos - Mask);
+     while (res == 0) {
+-        strcpy(Name + (pos - Mask), buf.achName);
++        as_checked_strcpy(Name + (pos - Mask), buf.achName);
+         callback(Name);
+         res = DosFindNext(hdir, &buf, sizeof(buf), &rescnt);
+     }
+--- a/code3203x.c
++++ b/code3203x.c
+@@ -917,7 +917,7 @@
+     }
+     /* ...sequentiell */
+     else {
+-        strcpy(PrevOp, OpPart.str.p_str);
++        as_checked_strcpy(PrevOp, OpPart.str.p_str);
+         PrevARs     = ARs;
+         PrevGenInfo = CurrGenInfo;
+         if (CurrGenInfo.Is3) {
+--- a/code3206x.c
++++ b/code3206x.c
+@@ -201,7 +201,7 @@
+     if (!p) {
+         *AttrPart.str.p_str = '\0';
+     } else {
+-        strcpy(AttrPart.str.p_str, p + 1);
++        as_checked_strcpy(AttrPart.str.p_str, p + 1);
+         *p = '\0';
+     }
+     return True;
+--- a/code370.c
++++ b/code370.c
+@@ -1234,7 +1234,7 @@
+         return;
+     }
+ 
+-    strcpy(h, Asc + 1);
++    as_checked_strcpy(h, Asc + 1);
+     if ((*h == '0') && (strlen(h) > 1)) {
+         *h = '$';
+     }
+--- a/code51.c
++++ b/code51.c
+@@ -1250,7 +1250,7 @@
+         if ((!as_strcasecmp(ArgStr[2].str.p_str, "A"))
+             || ((MomCPU >= CPU80251) && (!as_strcasecmp(ArgStr[2].str.p_str, "R11")))) {
+             z = 0x10;
+-            strcpy(ArgStr[2].str.p_str, ArgStr[1].str.p_str);
++            as_checked_strcpy(ArgStr[2].str.p_str, ArgStr[1].str.p_str);
+             strmaxcpy(ArgStr[1].str.p_str, "A", STRINGSIZE);
+         }
+         if ((as_strcasecmp(ArgStr[1].str.p_str, "A"))
+--- a/code53c8xx.c
++++ b/code53c8xx.c
+@@ -310,7 +310,7 @@
+     if (ArgCnt == 0) {
+         if (Memo("INTFLY")) {
+             ArgCnt = 1;
+-            strcpy(ArgStr[1].str.p_str, "0");
++            as_checked_strcpy(ArgStr[1].str.p_str, "0");
+         } else if (Memo("RETURN")) {
+             ArgCnt               = 1;
+             *ArgStr[1].str.p_str = '\0';
+--- a/code6812.c
++++ b/code6812.c
+@@ -186,9 +186,9 @@
+     int    l = strlen(Asc_o);
+ 
+     if ((*Asc_o == '-') || (*Asc_o == '+')) {
+-        strcpy(Asc, Asc_o + 1);
+-    } else {
+-        strcpy(Asc, Asc_o);
++        as_checked_strcpy(Asc, Asc_o + 1);
++    } else {
++        as_checked_strcpy(Asc, Asc_o);
+         if ((l > 0) && ((Asc_o[l - 1] == '-') || (Asc_o[l - 1] == '+'))) {
+             Asc[l - 1] = '\0';
+         }
+--- a/code68k.c
++++ b/code68k.c
+@@ -3855,7 +3855,7 @@
+                     CodeLen = 4 + AdrResult.Cnt;
+                 }
+             } else {
+-                strcpy(ArgStr[3].str.p_str, p + 1);
++                as_checked_strcpy(ArgStr[3].str.p_str, p + 1);
+                 *p = '\0';
+                 if (DecodeAdr(&ArgStr[1], MModData, &AdrResult)) {
+                     w2 = AdrResult.Mode;
+--- a/code7000.c
++++ b/code7000.c
+@@ -561,7 +561,7 @@
+ 
+                 /* Literale sektionsspezifisch */
+ 
+-                strcpy(AdrStr, "[PARENT0]");
++                as_checked_strcpy(AdrStr, "[PARENT0]");
+ 
+                 /* schon vorhanden ? */
+ 
+--- a/code8008.c
++++ b/code8008.c
+@@ -955,7 +955,7 @@
+     char Memo[10], *p;
+     int  Reg;
+ 
+-    strcpy(Memo, NName);
++    as_checked_strcpy(Memo, NName);
+     p = strchr(Memo, '*');
+     for (Reg = 0; Reg < 8; Reg++) {
+         if ((1 << Reg) & RegMask) {
+@@ -973,7 +973,7 @@
+     char Memo[10], *p;
+     int  z;
+ 
+-    strcpy(Memo, NName);
++    as_checked_strcpy(Memo, NName);
+     p = strchr(Memo, '*');
+     for (z = 0; z < 8; z++) {
+         *p = RegNames[z];
+@@ -989,7 +989,7 @@
+     char Memo[10], *p;
+     int  z;
+ 
+-    strcpy(Memo, NName);
++    as_checked_strcpy(Memo, NName);
+     p = strchr(Memo, '*');
+     for (z = 0; z < 4; z++) {
+         *p = FlagNames[z];
+--- a/code807x.c
++++ b/code807x.c
+@@ -599,7 +599,7 @@
+         char const PCArg[] = "PC";
+ 
+         AppendArg(strlen(PCArg));
+-        strcpy(ArgStr[ArgCnt].str.p_str, PCArg);
++        as_checked_strcpy(ArgStr[ArgCnt].str.p_str, PCArg);
+     }
+ 
+     if (ChkArgCnt(2, 2)) {
+--- a/code96c141.c
++++ b/code96c141.c
+@@ -175,7 +175,7 @@
+ 
+     if ((l == 4) && ((*Asc == 'Q') || (*Asc == 'R'))
+         && ((Asc[3] >= '0') && (Asc[3] <= '7'))) {
+-        strcpy(HAsc, Asc + 1);
++        as_checked_strcpy(HAsc, Asc + 1);
+         HAsc[2] = '\0';
+         for (z = 0; z < RegCnt >> 1; z++) {
+             if (!strcmp(HAsc, Reg16Names[z])) {
+@@ -243,7 +243,7 @@
+ 
+     if (((l == 3) || ((l == 4) && (*Asc == 'Q')))
+         && ((Asc[l - 1] == 'L') || (Asc[l - 1] == 'H'))) {
+-        strcpy(HAsc, Asc + (l - 3));
++        as_checked_strcpy(HAsc, Asc + (l - 3));
+         HAsc[2] = '\0';
+         for (z = 0; z < RegCnt >> 1; z++) {
+             if (!strcmp(HAsc, Reg16Names[z + 4])) {
+@@ -272,7 +272,7 @@
+     /* 16-Bit-Teile vorheriger Bank ? */
+ 
+     if (((l == 3) || ((l == 4) && (*Asc == 'Q'))) && (IsQuot(Asc[l - 1]))) {
+-        strcpy(HAsc, Asc + 1);
++        as_checked_strcpy(HAsc, Asc + 1);
+         HAsc[l - 2] = '\0';
+         for (z = 0; z < RegCnt >> 1; z++) {
+             if (!strcmp(HAsc, Reg16Names[z])) {
+@@ -289,7 +289,7 @@
+     /* 32-Bit-Register vorheriger Bank ? */
+ 
+     if ((l == 4) && (IsQuot(Asc[3]))) {
+-        strcpy(HAsc, Asc);
++        as_checked_strcpy(HAsc, Asc);
+         HAsc[3] = '\0';
+         for (z = 0; z < RegCnt >> 1; z++) {
+             if (!strcmp(HAsc, Reg32Names[z])) {
+--- a/codeh8_5.c
++++ b/codeh8_5.c
+@@ -2050,11 +2050,11 @@
+             if (p < AttrPart.str.p_str + strlen(AttrPart.str.p_str) - 1) {
+                 strmaxcpy(Format, p + 1, STRINGSIZE - 1);
+             } else {
+-                strcpy(Format, " ");
++                as_checked_strcpy(Format, " ");
+             }
+             *p = '\0';
+         } else {
+-            strcpy(Format, " ");
++            as_checked_strcpy(Format, " ");
+         }
+         break;
+     case ':':
+@@ -2065,15 +2065,15 @@
+         } else {
+             *p = '\0';
+             if (p == AttrPart.str.p_str) {
+-                strcpy(Format, " ");
++                as_checked_strcpy(Format, " ");
+             } else {
+                 strmaxcpy(Format, AttrPart.str.p_str, STRINGSIZE - 1);
+             }
+-            strcpy(AttrPart.str.p_str, p + 1);
++            as_checked_strcpy(AttrPart.str.p_str, p + 1);
+         }
+         break;
+     default:
+-        strcpy(Format, " ");
++        as_checked_strcpy(Format, " ");
+     }
+ 
+     NLS_UpString(Format);
+--- a/codem16.c
++++ b/codem16.c
+@@ -3045,11 +3045,11 @@
+             if (p < AttrPart.str.p_str + strlen(AttrPart.str.p_str) - 1) {
+                 strmaxcpy(Format, p + 1, STRINGSIZE);
+             } else {
+-                strcpy(Format, " ");
++                as_checked_strcpy(Format, " ");
+             }
+             *p = '\0';
+         } else {
+-            strcpy(Format, " ");
++            as_checked_strcpy(Format, " ");
+         }
+         break;
+     case ':':
+@@ -3060,14 +3060,14 @@
+         } else {
+             *p = '\0';
+             if (p == AttrPart.str.p_str) {
+-                strcpy(Format, " ");
++                as_checked_strcpy(Format, " ");
+             } else {
+                 strmaxcpy(Format, AttrPart.str.p_str, STRINGSIZE);
+             }
+         }
+         break;
+     default:
+-        strcpy(Format, " ");
++        as_checked_strcpy(Format, " ");
+     }
+     NLS_UpString(Format);
+ 
+--- a/codem16c.c
++++ b/codem16c.c
+@@ -2615,7 +2615,7 @@
+             }
+             *p = '\0';
+         } else {
+-            strcpy(Format, " ");
++            as_checked_strcpy(Format, " ");
+         }
+         break;
+     case ':':
+@@ -2631,7 +2631,7 @@
+         }
+         break;
+     default:
+-        strcpy(Format, " ");
++        as_checked_strcpy(Format, " ");
+     }
+     NLS_UpString(Format);
+ 
+--- a/codemsp.c
++++ b/codemsp.c
+@@ -960,7 +960,7 @@
+         char const PCArg[] = "PC";
+ 
+         AppendArg(strlen(PCArg));
+-        strcpy(ArgStr[ArgCnt].str.p_str, PCArg);
++        as_checked_strcpy(ArgStr[ArgCnt].str.p_str, PCArg);
+         DecodeMOVA(Code);
+     }
+ }
+@@ -1287,7 +1287,7 @@
+         return;
+     }
+     *pArgPart1++ = '\0';
+-    strcpy(OpPart.str.p_str, pOpPart);
++    as_checked_strcpy(OpPart.str.p_str, pOpPart);
+     UpString(OpPart.str.p_str);
+     KillPrefBlanks(pArgPart1);
+     strmov(ArgStr[1].str.p_str, pArgPart1);
+--- a/dynstr.c
++++ b/dynstr.c
+@@ -9,6 +9,7 @@
+ /*****************************************************************************/
+ 
+ #include "dynstr.h"
++#include "strutil.h"
+ 
+ #include <errno.h>
+ #include <stdio.h>
+@@ -46,7 +47,7 @@
+ void as_dynstr_ini_clone(as_dynstr_t* p_str, as_dynstr_t const* p_src) {
+     p_str->p_str = (char*)malloc(p_src->capacity);
+     if (p_str->p_str) {
+-        strcpy(p_str->p_str, p_src->p_str);
++        as_checked_strcpy(p_str->p_str, p_src->p_str);
+         p_str->capacity = p_src->capacity;
+         p_str->dynamic  = 1;
+     } else {
+@@ -67,7 +68,7 @@
+ 
+     p_str->p_str = (char*)malloc(capacity);
+     if (p_str->p_str) {
+-        strcpy(p_str->p_str, p_src);
++        as_checked_strcpy(p_str->p_str, p_src);
+         p_str->capacity = capacity;
+         p_str->dynamic  = 1;
+     } else {
+--- a/lstmacroexp.c
++++ b/lstmacroexp.c
+@@ -37,9 +37,9 @@
+     strmaxcpy(TmpCompStr, LstMacroExpName, sizeof(TmpCompStr));
+     EnterIntSymbol(&TmpComp, NewLstMacroExp, SegNone, True);
+     if (LstMacroExp == eLstMacroExpAll) {
+-        strcpy(ListLine, "ALL");
++        as_checked_strcpy(ListLine, "ALL");
+     } else if (LstMacroExp == eLstMacroExpNone) {
+-        strcpy(ListLine, "NONE");
++        as_checked_strcpy(ListLine, "NONE");
+     } else {
+         if (LstMacroExp & eLstMacroExpMacro) {
+             strmaxcat(ListLine, *ListLine ? "+" : "=", STRINGSIZE);
+--- a/motpseudo.c
++++ b/motpseudo.c
+@@ -436,12 +436,12 @@
+     as_snprintf(s, sizeof(s), "%0.16e", F);
+     pSplit = strchr(s, HexStartCharacter + ('e' - 'a'));
+     if (!pSplit) {
+-        strcpy(Man, s);
+-        strcpy(Exp, "+0000");
++        as_checked_strcpy(Man, s);
++        as_checked_strcpy(Exp, "+0000");
+     } else {
+         *pSplit = '\0';
+-        strcpy(Man, s);
+-        strcpy(Exp, pSplit + 1);
++        as_checked_strcpy(Man, s);
++        as_checked_strcpy(Exp, pSplit + 1);
+     }
+ 
+     memset(pDest, 0, 12);
+--- a/p2hex.c
++++ b/p2hex.c
+@@ -1066,7 +1066,7 @@
+ 
+ static CMDResult CMD_CFormat(Boolean Negate, char const* pArg) {
+     if (Negate) {
+-        strcpy(CFormat, DefaultCFormat);
++        as_checked_strcpy(CFormat, DefaultCFormat);
+         return CMDOK;
+     } else {
+         int         NumData = 0, NumStart = 0, NumLen = 0, NumEnd = 0;
+@@ -1093,7 +1093,7 @@
+         if ((NumData > 1) || (NumStart > 1) || (NumLen > 1) || (NumEnd > 1)) {
+             return CMDErr;
+         }
+-        strcpy(CFormat, pArg);
++        as_checked_strcpy(CFormat, pArg);
+         return CMDArg;
+     }
+ }
+@@ -1173,7 +1173,7 @@
+     *TargName       = '\0';
+     Relocate        = 0;
+     ForceSegment    = SegNone;
+-    strcpy(CFormat, DefaultCFormat);
++    as_checked_strcpy(CFormat, DefaultCFormat);
+     ProcessCMD(
+             argc, argv, P2HEXParams, P2HEXParamCnt, ParUnprocessed, "P2HEXCMD",
+             ParamError);
+--- a/rescomp.c
++++ b/rescomp.c
+@@ -151,10 +151,10 @@
+         for (p2 = p; *p2 && !as_isspace(*p2); p2++)
+             ;
+         if (*p2 == '\0') {
+-            strcpy(Part, p);
++            as_checked_strcpy(Part, p);
+         } else {
+             *p2 = '\0';
+-            strcpy(Part, p);
++            as_checked_strcpy(Part, p);
+             for (p = p2 + 1; *p && as_isspace(*p2); p++)
+                 ; /* TODO: p instead of p2? */
+         }
+--- a/strutil.c
++++ b/strutil.c
+@@ -153,7 +153,7 @@
+     }
+     ptr = (char*)malloc(strlen(s) + 1);
+     if (ptr != 0) {
+-        strcpy(ptr, s);
++        as_checked_strcpy(ptr, s);
+     }
+     return ptr;
+ }
+@@ -1367,7 +1367,7 @@
+ 
+ /*--------------------------------------------------------------------------*/
+ 
+-/* we need a strcpy() with a defined behaviour in case of overlapping source
++/* we need a as_checked_strcpy() with a defined behaviour in case of overlapping source
+    and destination: */
+ 
+ char* strmov(char* pDest, char const* pSrc) {
+@@ -1380,7 +1380,7 @@
+ #    ifdef strcpy
+ #        undef strcpy
+ #    endif
+-char* strcpy(char* pDest, char const* pSrc) {
++char* as_checked_strcpy(char* pDest, char const* pSrc) {
+     int l       = strlen(pSrc) + 1;
+     int Overlap = 0;
+ 
+@@ -1398,7 +1398,7 @@
+ 
+     if (Overlap) {
+         fprintf(stderr,
+-                "overlapping strcpy() called from address %p, resolve this address with "
++                "overlapping as_checked_strcpy() called from address %p, resolve this address with "
+                 "addr2line and report to author\n",
+                 __builtin_return_address(0));
+         abort();
+--- a/strutil.h
++++ b/strutil.h
+@@ -35,6 +35,7 @@
+         Boolean ForceLeadZero, char StartCharacter, char SplitCharacter);
+ 
+ extern char* as_strdup(char const* s);
++extern char* as_checked_strcpy(char* destination, char const* source);
+ 
+ extern int as_snprcatf(
+         char* pDest, size_t DestSize, PRINTF_FORMAT const char* pFormat, ...)

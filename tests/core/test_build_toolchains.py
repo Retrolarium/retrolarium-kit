@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
@@ -17,7 +16,6 @@ from retrolarium_kit.core.build_toolchains import (
     normalize_host,
     packaged_toolchain_status,
 )
-
 
 # The assemblers are built by tools/build_toolchains.ps1 and not tracked; the
 # tests that run them skip in a checkout that has not built them.
@@ -39,16 +37,17 @@ class BuildToolchainTests(unittest.TestCase):
         self.assertEqual(set(manifest["suites"]), {"nes", "megadrive"})
         self.assertEqual(manifest["suites"]["nes"]["components"], ["cc65"])
         self.assertEqual(manifest["suites"]["megadrive"]["components"], ["asl", "p2bin"])
-        # All hosts' AS builds come from the one source archive the kit
-        # ships, and every component names the script that builds it.
+        # The XP build carries its checked-string adaptation as corresponding
+        # source; other hosts retain the original archive and build recipe.
         sources = manifest["components"]["asl"]["corresponding_sources"]
         self.assertEqual(
-            {source["revision"] for source in sources.values()}, {"721a327a803585e2d1f59acac93cbd0768213d06"}
+            {source["revision"] for source in sources.values()},
+            {"721a327a803585e2d1f59acac93cbd0768213d06", "721a327a803585e2d1f59acac93cbd0768213d06+xp-checked-strcpy"},
         )
-        self.assertEqual(set(sources), {"windows-x86_64", "linux-x86_64", "macos-x86_64"})
+        self.assertEqual(set(sources), {"windows-x86", "windows-x86_64", "linux-x86_64", "macos-x86_64"})
         for component in manifest["components"].values():
             self.assertEqual(component["build"], "tools/toolchains/build.sh")
-            self.assertEqual(set(component["hosts"]), {"windows-x86_64", "linux-x86_64", "macos-x86_64"})
+            self.assertEqual(set(component["hosts"]), {"windows-x86", "windows-x86_64", "linux-x86_64", "macos-x86_64"})
 
     @needs_payloads
     def test_built_payloads_pass_every_hash_on_both_hosts(self) -> None:
