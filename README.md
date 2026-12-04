@@ -11,6 +11,11 @@ Disassembling a ROM is the job of
 (`rldisasm`); the kit builds, verifies and launches the projects it produces
 (`rltool project ...`). Both build on `retrolarium-core`.
 
+Local maintained-source support for [Nuts & Milk Japan](docs/nuts_milk.md) adds
+its resource codecs, source builds, music preview and MAME stage Playtest. It
+requires the separate game source checkout; automatic catalog download is not
+enabled yet.
+
 ## Installation and quick start
 
 Windows users who want the editor can download

@@ -1,0 +1,67 @@
+# Retrolarium Studio view for the Nuts & Milk Japan source pilot.
+[workspace]
+layout = "auto"
+startup_tab = "levels"
+
+[[workspace.tabs]]
+id = "levels"
+title = "Levels"
+kind = "level.tile-grid"
+group = "content"
+document = "content/graphics.json"
+resource = "resource-bundle"
+codec = "nuts-milk.level-records.v1"
+capabilities = ["paint", "semantic-overlays", "undo", "playtest"]
+depends_on = ["graphics"]
+
+[[workspace.tabs]]
+id = "screens"
+title = "Screens"
+kind = "screen.tilemap"
+group = "content"
+document = "content/graphics.json"
+resource = "resource-bundle"
+codec = "nuts-milk.ppu-display-list.v1"
+capabilities = ["paint", "preview", "undo"]
+depends_on = ["graphics"]
+
+[[workspace.tabs]]
+id = "graphics"
+title = "Graphics"
+kind = "graphics.tile-set"
+group = "assets"
+codec = "nes.chr-2bpp.v1"
+document = "content/graphics.json"
+capabilities = ["edit", "pixel-paint", "preview", "undo", "restore"]
+
+[[workspace.tabs]]
+id = "music"
+title = "Music"
+kind = "audio.sequencer"
+group = "content"
+document = "content/graphics.json"
+resource = "resource-bundle"
+codec = "nuts-milk.audio-score.v1"
+capabilities = ["edit", "piano-roll", "undo"]
+
+[[workspace.tabs]]
+id = "palettes"
+title = "Palettes"
+kind = "palette.set"
+group = "assets"
+document = "content/graphics.json"
+resource = "resource-bundle"
+codec = "nuts-milk.palette-table.v1"
+capabilities = ["paint", "preview", "undo"]
+depends_on = ["graphics", "levels", "screens"]
+
+[[workspace.tabs]]
+id = "animations"
+title = "Animations"
+kind = "animation.mapping"
+group = "assets"
+document = "content/graphics.json"
+resource = "resource-bundle"
+codec = "nuts-milk.oam-motion.v1"
+capabilities = ["edit", "preview", "undo"]
+depends_on = ["graphics", "palettes"]

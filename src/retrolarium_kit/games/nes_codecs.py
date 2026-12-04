@@ -9,3 +9,5 @@ from retrolarium_kit.games.castle_excellent import codecs as _castle_excellent  
 from retrolarium_kit.games.doraemon import codecs as _doraemon  # noqa: F401
 from retrolarium_kit.games.pacman import codecs as _pacman  # noqa: F401
 from retrolarium_kit.games.smb import codecs as _smb  # noqa: F401
+
+from retrolarium_kit.games.nuts_milk import codecs as _nuts_milk  # noqa: F401

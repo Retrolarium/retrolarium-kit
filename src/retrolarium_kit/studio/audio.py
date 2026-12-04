@@ -412,6 +412,69 @@ def render_smb_document_wav(
     }
 
 
+def render_nuts_milk_document_wav(
+    document_path: Path,
+    output_path: Path,
+    *,
+    resource_id: str,
+    track: str,
+    native_preview_path: Path,
+    sample_rate: int = 44_100,
+    profile_path: Path | None = None,
+) -> dict[str, object]:
+    """Render the selected fixed Nuts & Milk score from the current bundle."""
+
+    from retrolarium_kit.games.nuts_milk.audio_preview import render_nuts_milk_track_wav
+    from retrolarium_kit.games.nuts_milk.preview_data import load as load_native_preview
+    from retrolarium_kit.games.nuts_milk.music import CODEC as NUTS_MILK_MUSIC_CODEC
+    from retrolarium_kit.platform.nes.resources import _codec
+
+    try:
+        raw_document = json.loads(document_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise AuthoringError(f"cannot read audio document {document_path}: {exc}") from exc
+    if not isinstance(raw_document, dict):
+        raise AuthoringError("audio document must be a JSON object")
+
+    resource: dict[str, Any] | None = None
+    spec: ResourceSpec | None = None
+    if raw_document.get("schema") == "retrolarium.nes-resource-bundle":
+        document = _load_document(document_path)
+        profile, revision = _profile(document, profile_path)
+        matches = [
+            item for item in document.get("resources", []) if isinstance(item, dict) and item.get("id") == resource_id
+        ]
+        specs = [item for item in profile.resources_for(revision) if item.resource_id == resource_id]
+        if len(matches) != 1 or len(specs) != 1:
+            raise AuthoringError(f"audio resource {resource_id!r} is not uniquely defined")
+        resource, spec = matches[0], specs[0]
+    elif raw_document.get("codec") == NUTS_MILK_MUSIC_CODEC:
+        if raw_document.get("id") != resource_id:
+            raise AuthoringError(f"audio document does not contain resource {resource_id!r}")
+        resource = raw_document
+    elif raw_document.get("game") == "nuts-milk" and isinstance(raw_document.get("resources"), list):
+        matches = [
+            item for item in raw_document["resources"] if isinstance(item, dict) and item.get("id") == resource_id
+        ]
+        if len(matches) != 1:
+            raise AuthoringError(f"audio resource {resource_id!r} is not uniquely defined")
+        resource = matches[0]
+    else:
+        raise AuthoringError("document is neither a NES resource bundle nor a Nuts & Milk resource document")
+
+    assert resource is not None
+    if resource.get("codec") != NUTS_MILK_MUSIC_CODEC or (spec is not None and spec.codec != NUTS_MILK_MUSIC_CODEC):
+        raise AuthoringError(f"resource {resource_id!r} does not use {NUTS_MILK_MUSIC_CODEC}")
+    if raw_document.get("schema") == "retrolarium.nes-resource-bundle":
+        assert spec is not None
+        # Validate current unsaved document data through the same codec contract
+        # used by build before rendering it.
+        _codec(spec.codec).parse(resource, spec)
+    return render_nuts_milk_track_wav(
+        resource, track, output_path, native_preview=load_native_preview(native_preview_path), sample_rate=sample_rate
+    )
+
+
 def encode_smb_music_midi(
     resource: dict[str, Any],
     parameters: Mapping[str, object],

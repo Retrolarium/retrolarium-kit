@@ -1108,6 +1108,88 @@ def studio_pacman_round_playtest_plan(path: Path, *, mame: Path, round: int) -> 
     return plan
 
 
+def studio_nuts_milk_stage_playtest_plan(path: Path, *, mame: Path, stage: int) -> dict[str, Any]:
+    """Launch an exact current Nuts & Milk Japan build through its native stage loader.
+
+    The game's early stage-operand is changed only in a separate launch image;
+    the saved source build remains untouched. The menu and all stage setup are
+    still driven by the original game code.
+    """
+
+    inspection = load_studio_project(path)
+    _require_declared_operation(inspection, "launch")
+    if inspection["project"]["platform"] != "nes" or inspection["project"]["profile"] != "nuts-milk-jp.v1":
+        raise StudioProjectError("Nuts & Milk stage playtest requires the nuts-milk-jp.v1 NES profile")
+    if type(stage) is not int or not 1 <= stage <= 50:
+        raise StudioProjectError("stage must be in range 1..50")
+    executable = mame.resolve()
+    if not executable.is_file():
+        raise StudioProjectError(f"MAME executable does not exist: {executable}")
+    verification = verify_studio_project(path)
+    if verification["status"] != "current":
+        raise StudioProjectError("Studio artifact is stale; build it again before stage playtest")
+
+    artifact = Path(verification["artifact"]["absolute_path"]).resolve()
+    original_image = artifact.read_bytes()
+    image = bytearray(original_image)
+    operand = 0x215B
+    if len(image) != 24592 or image[:4] != b"NES\x1a":
+        raise StudioProjectError("Nuts & Milk build is not the expected 24,592-byte iNES image")
+    if image[operand - 1 : operand + 3] != bytes((0xA9, 0x01, 0x85, 0x20)):
+        raise StudioProjectError("The guarded native stage operand at file 0x215B has changed")
+    original_byte = image[operand]
+    image[operand] = stage
+    launch_image = Path(inspection["project_root"]) / "build" / "playtest" / f"nuts-milk-stage-{stage:02}.nes"
+    launch_image.parent.mkdir(parents=True, exist_ok=True)
+    launch_image.write_bytes(image)
+    changed = [index for index, (before, after) in enumerate(zip(original_image, image)) if before != after]
+    expected_changes = [] if stage == original_byte else [operand]
+    if changed != expected_changes:
+        raise StudioProjectError("The stage launch image must differ from the current build at exactly one byte")
+
+    lua = Path(__file__).with_name("runtime") / "nuts_milk" / "playtest.lua"
+    if not lua.is_file():
+        raise StudioProjectError(f"packaged Nuts & Milk stage playtest script is missing: {lua}")
+    plan = launch_image_plan(launch_image, platform="nes", mame=executable, machine="nes")
+    # Studio marks MAME's known-problems screen in its working directory. The
+    # packaged MAME executable may live under Program Files, so keep its
+    # writable per-project config beside the temporary launch image instead.
+    runtime_directory = launch_image.parent / "mame-runtime"
+    runtime_directory.mkdir(parents=True, exist_ok=True)
+    plan["working_directory"] = str(runtime_directory.resolve())
+    arguments = [*plan["arguments"], "-autoboot_delay", "0", "-autoboot_script", str(lua.resolve())]
+    plan_environment = {"NUTS_MILK_PLAYTEST_STAGE": str(stage)}
+    if os.environ.get("RETROLARIUM_TEST_SILENT") == "1":
+        # Automated local runs may be attached to a virtual/remote Windows
+        # display without a usable D3D device. Keep the product default intact;
+        # test mode uses MAME's supported software renderer and no audio.
+        arguments.extend(["-sound", "none"])
+        if os.name == "nt":
+            arguments.extend(["-video", "gdi"])
+        plan_environment["RETROLARIUM_TEST_SILENT"] = "1"
+    plan.update(
+        {
+            "operation": "retrolarium.studio.nuts-milk-stage-playtest",
+            "backend": "mame-lua",
+            "arguments": arguments,
+            "environment": plan_environment,
+            "project_file": inspection["project_file"],
+            "script": {"path": str(lua.resolve()), "sha256": sha256_file(lua)},
+            "point": {"stage": stage},
+            "launch_image": {
+                "path": str(launch_image.resolve()),
+                "sha256": sha256_file(launch_image),
+                "source_sha256": verification["artifact"]["sha256"],
+                "patched_file_offset": operand,
+                "before": original_byte,
+                "after": stage,
+                "changed_offsets": changed,
+            },
+        }
+    )
+    return plan
+
+
 # The shell's reads when Start begins a game (bank 3 CPU addresses).
 DORAEMON_START_BUTTONS_READ = 0x83EE
 DORAEMON_START_CHAPTER_READ = 0x83FD

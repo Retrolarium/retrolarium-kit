@@ -88,6 +88,30 @@ def _flicky() -> SourceGame:
     )
 
 
+def _nuts_milk() -> SourceGame:
+    from retrolarium_kit.core import source_snapshot
+    from retrolarium_kit.games.nuts_milk import content
+
+    return SourceGame(
+        profile=content.PROFILE,
+        mode="source",
+        directory=content.SOURCE_DIRECTORY,
+        record=source_snapshot.RECORD,
+        record_schema=source_snapshot.SCHEMA,
+        image_size=24592,
+        revisions=content.revisions,
+        documents=content.documents,
+        create=content.import_source,
+        refresh=content.refresh_source,
+        validate=content.validate,
+        build=content.build,
+        errors=(content.NutsMilkError,),
+        original=lambda project: (
+            project / content.SOURCE_DIRECTORY / source_snapshot.load_record(project / content.SOURCE_DIRECTORY)["rom"]
+        ),
+    )
+
+
 def _alien_soldier() -> SourceGame:
     from retrolarium_kit.core import source_snapshot
     from retrolarium_kit.games.alien_soldier import content
@@ -117,7 +141,11 @@ def _alien_soldier() -> SourceGame:
     )
 
 
-_FACTORIES: dict[str, Callable[[], SourceGame]] = {"flicky-ue.v1": _flicky, "alien-soldier.v1": _alien_soldier}
+_FACTORIES: dict[str, Callable[[], SourceGame]] = {
+    "flicky-ue.v1": _flicky,
+    "alien-soldier.v1": _alien_soldier,
+    "nuts-milk-jp.v1": _nuts_milk,
+}
 MODES = frozenset({"flicky-content", "source"})
 
 

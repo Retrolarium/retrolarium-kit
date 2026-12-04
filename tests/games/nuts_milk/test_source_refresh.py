@@ -1,0 +1,116 @@
+"""Exercise the normal source update workflow with synthetic documents."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from retrolarium_kit.core import source_snapshot
+from retrolarium_kit.games.nuts_milk import content
+
+
+class SourceRefreshTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.source, self.project, self.original = root / "source", root / "project", root / "original"
+        for folder in ("generated", "assets", "config"):
+            (self.source / folder).mkdir(parents=True)
+        self.asm = self.source / "generated/main.asm"
+        self.asm.write_text("; first annotation\n")
+        self.rom = root / "synthetic.nes"
+        self.rom.write_bytes(bytes(32))
+        manifest = {
+            "schema": "retrolarium.assets",
+            "schema_version": 1,
+            "images": [
+                {
+                    "id": "jp",
+                    "file": "synthetic.nes",
+                    "size": 32,
+                    "sha1": hashlib.sha1(self.rom.read_bytes()).hexdigest(),
+                }
+            ],
+            "assets": [
+                {
+                    "path": "header.bin",
+                    "image": "jp",
+                    "offset": 0,
+                    "size": 16,
+                    "sha1": hashlib.sha1(bytes(16)).hexdigest(),
+                }
+            ],
+            "output": "generated",
+        }
+        (self.source / content.MANIFEST).write_text(json.dumps(manifest))
+        self.exported_value = 1
+        self.preview_patch = patch.object(
+            content.preview_data, "extract", return_value={"fixture": "synthetic preview"}
+        )
+        self.preview_patch.start()
+        self.addCleanup(self.preview_patch.stop)
+
+        def exporter(snapshot):
+            def export():
+                path = snapshot / content.DOCUMENT
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps({"value": self.exported_value}))
+
+            return export
+
+        # Native codecs have their own cases; here the real snapshot engine
+        # transports edits while a small exporter models its resource baseline.
+        self.export_patch = patch.object(content, "_export", side_effect=exporter)
+        self.export_patch.start()
+        self.addCleanup(self.export_patch.stop)
+        self.validate_patch = patch.object(content, "_validate_snapshot", side_effect=source_snapshot.verify)
+        self.validate_patch.start()
+        self.addCleanup(self.validate_patch.stop)
+        content.import_source(self.source, self.rom, self.project, "jp", content.ROM_NAME)
+        self.snapshot = self.project / content.SOURCE_DIRECTORY
+        dest = self.original / content.DOCUMENT
+        dest.parent.mkdir(parents=True)
+        shutil.copy2(self.snapshot / content.DOCUMENT, dest)
+
+    def test_current_source_does_not_replace_project(self):
+        self.assertIsNone(content.refresh_source(self.source, self.project, self.original))
+
+    def test_older_snapshot_gains_native_data_without_losing_saved_edits(self):
+        record_path = self.snapshot / source_snapshot.RECORD
+        record = json.loads(record_path.read_text())
+        record["files"].pop(content.preview_data.RELATIVE_PATH)
+        record_path.write_text(json.dumps(record))
+        (self.snapshot / content.preview_data.RELATIVE_PATH).unlink()
+        (self.snapshot / content.DOCUMENT).write_text('{"value": 2}')
+        self.assertEqual(content.refresh_source(self.source, self.project, self.original), [content.DOCUMENT])
+        self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
+        self.assertIn(content.preview_data.RELATIVE_PATH, source_snapshot.verify(self.snapshot)["files"])
+
+    def test_annotation_update_preserves_saved_resource_edit(self):
+        (self.snapshot / content.DOCUMENT).write_text('{"value": 2}')
+        self.asm.write_text("; reviewed annotation\n")
+        self.assertEqual(content.refresh_source(self.source, self.project, self.original), [content.DOCUMENT])
+        self.assertEqual((self.snapshot / "generated/main.asm").read_text(), "; reviewed annotation\n")
+        self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
+        self.assertEqual(json.loads((self.original / content.DOCUMENT).read_text()), {"value": 1})
+        source_snapshot.verify(self.snapshot)
+
+    def test_changed_baseline_keeps_older_project_and_its_edit(self):
+        (self.snapshot / content.DOCUMENT).write_text('{"value": 2}')
+        self.asm.write_text("; incompatible source update\n")
+        self.exported_value = 3
+        with self.assertRaisesRegex(content.NutsMilkContentError, "keeps its older source"):
+            content.refresh_source(self.source, self.project, self.original)
+        self.assertEqual((self.snapshot / "generated/main.asm").read_text(), "; first annotation\n")
+        self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
+        source_snapshot.verify(self.snapshot)
+
+
+if __name__ == "__main__":
+    unittest.main()

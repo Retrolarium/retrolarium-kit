@@ -93,6 +93,22 @@ def command_audio_render_smb_wav(args: argparse.Namespace) -> None:
     )
 
 
+def command_audio_render_nuts_milk_wav(args: argparse.Namespace) -> None:
+    from retrolarium_kit.studio.audio import render_nuts_milk_document_wav
+
+    print_json(
+        render_nuts_milk_document_wav(
+            args.document,
+            args.output,
+            resource_id=args.resource,
+            track=args.track,
+            native_preview_path=args.native_preview,
+            sample_rate=args.sample_rate,
+            profile_path=args.profile,
+        )
+    )
+
+
 def command_audio_render_solomon_wav(args: argparse.Namespace) -> None:
     from retrolarium_kit.games.solomon.audio_preview import render_solomon_wav
 
@@ -112,7 +128,6 @@ def _doraemon_music_inputs(args: argparse.Namespace) -> tuple[dict, bytes]:
 
     from retrolarium_core.ines import parse_ines
     from retrolarium_kit.studio.create import _project_source
-    from retrolarium_kit.studio.project import load_studio_project
 
     document = json.loads(args.document.read_text(encoding="utf-8"))
     source = _project_source(load_studio_project(args.project)).read_bytes()
@@ -153,7 +168,6 @@ def command_audio_render_sfx(args: argparse.Namespace) -> None:
     from retrolarium_kit.games.smb.sfx_tables import program_window, source_sound, source_tables
     from retrolarium_kit.platform.nes.sound_effects import CHANNEL_NAMES, render_effect
     from retrolarium_kit.studio.create import _project_source
-    from retrolarium_kit.studio.project import load_studio_project
 
     original = source = _project_source(load_studio_project(args.project)).read_bytes()
     tables = source_tables(source)
@@ -333,6 +347,20 @@ def add_parsers(commands: argparse._SubParsersAction) -> None:
     audio_smb_render.add_argument("--length-table-adder", type=int)
     audio_smb_render.add_argument("--profile", type=Path)
     audio_smb_render.set_defaults(handler=command_audio_render_smb_wav)
+
+    audio_nuts_milk_render = audio_commands.add_parser(
+        "render-nuts-milk-wav", help="render one Nuts & Milk fixed score to deterministic WAV"
+    )
+    audio_nuts_milk_render.add_argument("document", type=Path)
+    audio_nuts_milk_render.add_argument("--output", type=Path, required=True)
+    audio_nuts_milk_render.add_argument("--resource", required=True)
+    audio_nuts_milk_render.add_argument("--track", required=True)
+    audio_nuts_milk_render.add_argument(
+        "--native-preview", type=Path, required=True, help="local native-preview.json extracted during preparation"
+    )
+    audio_nuts_milk_render.add_argument("--sample-rate", type=int, default=44_100)
+    audio_nuts_milk_render.add_argument("--profile", type=Path)
+    audio_nuts_milk_render.set_defaults(handler=command_audio_render_nuts_milk_wav)
     audio_solomon_render = audio_commands.add_parser(
         "render-solomon-wav",
         help="render one Solomon's Key audio program (1-26) to WAV",

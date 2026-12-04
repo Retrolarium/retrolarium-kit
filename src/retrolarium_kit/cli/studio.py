@@ -429,6 +429,12 @@ def command_studio_pacman_round_playtest_plan(args: argparse.Namespace) -> None:
     print_json(studio_pacman_round_playtest_plan(args.project, mame=args.mame, round=args.round))
 
 
+def command_studio_nuts_milk_stage_playtest_plan(args: argparse.Namespace) -> None:
+    from retrolarium_kit.studio.playtest import studio_nuts_milk_stage_playtest_plan
+
+    print_json(studio_nuts_milk_stage_playtest_plan(args.project, mame=args.mame, stage=args.stage))
+
+
 def command_studio_castle_excellent_point_playtest_plan(args: argparse.Namespace) -> None:
     from retrolarium_kit.studio.playtest import studio_castle_excellent_point_playtest_plan
 
@@ -823,6 +829,14 @@ def add_parsers(commands: argparse._SubParsersAction) -> None:
     pacman_round_playtest.add_argument("--mame", type=Path, required=True)
     pacman_round_playtest.add_argument("--round", type=int, required=True)
     pacman_round_playtest.set_defaults(handler=command_studio_pacman_round_playtest_plan)
+    nuts_milk_stage_playtest = studio_commands.add_parser(
+        "nuts-milk-stage-playtest-plan",
+        help="emit a MAME process specification that starts Nuts & Milk Japan at one native stage",
+    )
+    nuts_milk_stage_playtest.add_argument("project", type=Path)
+    nuts_milk_stage_playtest.add_argument("--mame", type=Path, required=True)
+    nuts_milk_stage_playtest.add_argument("--stage", type=int, required=True)
+    nuts_milk_stage_playtest.set_defaults(handler=command_studio_nuts_milk_stage_playtest_plan)
     castle_excellent_point_playtest = studio_commands.add_parser(
         "castle-excellent-point-playtest-plan",
         help="prepare a Castle Excellent room preview and emit its MAME process specification",
