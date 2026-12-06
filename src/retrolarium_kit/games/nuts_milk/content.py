@@ -207,6 +207,26 @@ def validate(project_root: Path) -> dict[str, str]:
         raise NutsMilkContentError(str(exc)) from exc
 
 
+def _merge_resource_edits(assembled: bytes, original: bytes, edited: bytes) -> bytes:
+    """Apply document changes without erasing independently maintained code.
+
+    Resource codecs keep their original-ROM identity contract. Assembly is a
+    separate input, with fixed native placement; conflicting writes are errors.
+    """
+    if len(assembled) != len(original) or len(edited) != len(original):
+        raise NutsMilkContentError("maintained assembly changed the native image size")
+    if assembled[:16] != original[:16]:
+        raise NutsMilkContentError("maintained assembly changed the iNES header")
+    merged = bytearray(assembled)
+    for offset, (before, after) in enumerate(zip(original, edited)):
+        if before == after:
+            continue
+        if assembled[offset] not in (before, after):
+            raise NutsMilkContentError(f"source and document edits conflict at file offset {offset:#x}")
+        merged[offset] = after
+    return bytes(merged)
+
+
 def build(project_root: Path, **_: object) -> dict[str, object]:
     project = Path(project_root)
     snapshot = project / SOURCE_DIRECTORY
@@ -223,13 +243,22 @@ def build(project_root: Path, **_: object) -> dict[str, object]:
             suite,
         )
         output = project / OUTPUT
-        payload = base.read_bytes()
+        assembled = base.read_bytes()
+        payload = (snapshot / ROM_NAME).read_bytes()
         profile, revision = recognize_revision(payload, [load_game_profile(_profile(snapshot))])
         document_path = snapshot / DOCUMENT
         document = parse_resource_document(json.loads(document_path.read_text(encoding="utf-8")), profile, revision)
-        rebuilt, details = build_resources(payload, document, profile, revision)
+        resource_image, details = build_resources(payload, document, profile, revision)
+        rebuilt = _merge_resource_edits(assembled, payload, resource_image)
         atomic_write(output, rebuilt, durable=False)
-        report = {**details, "output": str(output.resolve()), "document": str(document_path.resolve())}
+        report = {
+            **details,
+            "assembled_sha256": hashlib.sha256(assembled).hexdigest(),
+            "output_sha256": hashlib.sha256(rebuilt).hexdigest(),
+            "changed_bytes": sum(a != b for a, b in zip(payload, rebuilt)),
+            "output": str(output.resolve()),
+            "document": str(document_path.resolve()),
+        }
         report_path = project / "build/nuts-milk-resource-write.json"
         atomic_write_json(report_path, report)
         report["report"] = str(report_path.resolve())
