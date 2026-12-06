@@ -9,7 +9,10 @@ from pathlib import Path
 from retrolarium_kit.core import assets, source_snapshot
 from retrolarium_kit.core.build_toolchains import materialize_build_toolchain
 from retrolarium_kit.core.project import _ca65_build
-from retrolarium_kit.games import catalog
+from retrolarium_kit.core.authoring import AuthoringError
+from retrolarium_kit.core.file_io import atomic_write, atomic_write_json
+from retrolarium_kit.core.game_profiles import load_game_profile, recognize_revision
+from retrolarium_kit.platform.nes.resources import decode_resources, parse_resource_document, build_resources
 from retrolarium_kit.games.nuts_milk import preview_data
 from retrolarium_kit.core.errors import KitError
 
@@ -48,9 +51,9 @@ def _cut(revision: str):
 def _export(snapshot: Path):
     def export() -> None:
         (snapshot / "content").mkdir(parents=True, exist_ok=True)
-        catalog.extract_game(
-            snapshot / ROM_NAME, snapshot / DOCUMENT, custom_profile=_profile(snapshot), resource="resource-bundle"
-        )
+        payload = (snapshot / ROM_NAME).read_bytes()
+        profile, revision = recognize_revision(payload, [load_game_profile(_profile(snapshot))])
+        atomic_write_json(snapshot / DOCUMENT, decode_resources(payload, profile, revision).as_dict())
 
     return export
 
@@ -98,7 +101,7 @@ def import_source(source_root: Path, rom: Path, project_root: Path, revision: st
             export=lambda snapshot: _export(snapshot)(),
         )
         return documents()
-    except (source_snapshot.SnapshotError, assets.AssetsError, catalog.AuthoringError, OSError, ValueError) as exc:
+    except (source_snapshot.SnapshotError, assets.AssetsError, AuthoringError, OSError, ValueError) as exc:
         raise NutsMilkContentError(str(exc)) from exc
 
 
@@ -145,7 +148,7 @@ def refresh_source(source_root: Path, project_root: Path, original: Path) -> lis
         return source_snapshot.refresh(
             snapshot, original, documents(), remake, _validate_snapshot, merge_document=_merge_added_metatiles
         )
-    except (source_snapshot.SnapshotError, assets.AssetsError, catalog.AuthoringError, OSError, ValueError) as exc:
+    except (source_snapshot.SnapshotError, assets.AssetsError, AuthoringError, OSError, ValueError) as exc:
         raise NutsMilkContentError(str(exc)) from exc
 
 
@@ -186,7 +189,10 @@ def _validate_snapshot(snapshot: Path) -> dict[str, str]:
     source_snapshot.verify(snapshot)
     preview_data.load(snapshot / preview_data.RELATIVE_PATH)
     doc = snapshot / DOCUMENT
-    catalog.validate_game(snapshot / ROM_NAME, doc, custom_profile=_profile(snapshot))
+    payload = (snapshot / ROM_NAME).read_bytes()
+    profile, revision = recognize_revision(payload, [load_game_profile(_profile(snapshot))])
+    document = parse_resource_document(json.loads(doc.read_text(encoding="utf-8")), profile, revision)
+    build_resources(payload, document, profile, revision)
     _validate_actor_configuration_document(doc)
     return {DOCUMENT: hashlib.sha256(doc.read_bytes()).hexdigest()}
 
@@ -194,7 +200,7 @@ def _validate_snapshot(snapshot: Path) -> dict[str, str]:
 def validate(project_root: Path) -> dict[str, str]:
     try:
         return _validate_snapshot(Path(project_root) / SOURCE_DIRECTORY)
-    except (source_snapshot.SnapshotError, catalog.AuthoringError, OSError, ValueError) as exc:
+    except (source_snapshot.SnapshotError, AuthoringError, OSError, ValueError) as exc:
         raise NutsMilkContentError(str(exc)) from exc
 
 
@@ -214,13 +220,16 @@ def build(project_root: Path, **_: object) -> dict[str, object]:
             suite,
         )
         output = project / OUTPUT
-        report = catalog.build_game(
-            base,
-            snapshot / DOCUMENT,
-            output,
-            custom_profile=_profile(snapshot),
-            report_path=project / "build/nuts-milk-resource-write.json",
-        )
+        payload = base.read_bytes()
+        profile, revision = recognize_revision(payload, [load_game_profile(_profile(snapshot))])
+        document_path = snapshot / DOCUMENT
+        document = parse_resource_document(json.loads(document_path.read_text(encoding="utf-8")), profile, revision)
+        rebuilt, details = build_resources(payload, document, profile, revision)
+        atomic_write(output, rebuilt, durable=False)
+        report = {**details, "output": str(output.resolve()), "document": str(document_path.resolve())}
+        report_path = project / "build/nuts-milk-resource-write.json"
+        atomic_write_json(report_path, report)
+        report["report"] = str(report_path.resolve())
         return {
             "artifact": str(output),
             "size": output.stat().st_size,
@@ -243,7 +252,7 @@ def build(project_root: Path, **_: object) -> dict[str, object]:
             "assembly": str(base),
             "resource_writer": report,
         }
-    except (source_snapshot.SnapshotError, catalog.AuthoringError, OSError, ValueError, RuntimeError) as exc:
+    except (source_snapshot.SnapshotError, AuthoringError, OSError, ValueError, RuntimeError) as exc:
         raise NutsMilkContentError(str(exc)) from exc
 
 

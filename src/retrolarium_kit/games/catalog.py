@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import re
-import tempfile
 from typing import Any, Sequence
 
 from retrolarium_kit.core.authoring import AuthoringError, GameProfile, Registry, RevisionSpec
+from retrolarium_kit.core.file_io import atomic_write as _atomic_write, atomic_write_json as _atomic_write_json
 from retrolarium_kit.games.castle_excellent.rooms import (
     CastleExcellentLevelDocument,
     LEVEL_DOCUMENT_SCHEMA,
@@ -692,32 +691,6 @@ def _load_json(path: Path) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise AuthoringError("authoring document must be a JSON object")
     return value
-
-
-def _atomic_write(path: Path, payload: bytes, *, durable: bool = True) -> None:
-    """Replace path with payload in one step. durable also flushes it to the
-    disk first; a built image skips that (the next build makes it again, and
-    the flush costs most of a second on Windows)."""
-    path = path.resolve()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(payload)
-            if durable:
-                stream.flush()
-                os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
-def _atomic_write_json(path: Path, value: object) -> None:
-    _atomic_write(
-        path,
-        (json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8"),
-    )
 
 
 def profile_catalog() -> dict[str, object]:
