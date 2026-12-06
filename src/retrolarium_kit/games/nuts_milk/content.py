@@ -64,6 +64,27 @@ def documents() -> list[str]:
     return [DOCUMENT]
 
 
+def _merge_added_metatiles(mine: Path, original: Path, fresh: Path) -> bytes | None:
+    """Carry older edits only when every existing resource baseline is identical."""
+    old, new, edited = (json.loads(p.read_text(encoding="utf-8")) for p in (original, fresh, mine))
+    if any(not isinstance(d, dict) or not isinstance(d.get("resources"), list) for d in (old, new, edited)):
+        return None
+    tables = [{r["id"]: r for r in d["resources"]} for d in (old, new, edited)]
+    before, after, current = tables
+    if set(after) - set(before) != {"terrain-metatiles"} or set(current) != set(before):
+        return None
+    if any(after.get(key) != value for key, value in before.items()):
+        return None
+    if any(
+        {k: v for k, v in d.items() if k != "resources"} != {k: v for k, v in old.items() if k != "resources"}
+        for d in (new, edited)
+    ):
+        return None
+    merged = dict(new)
+    merged["resources"] = [current.get(r["id"], r) for r in new["resources"]]
+    return (json.dumps(merged, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def import_source(source_root: Path, rom: Path, project_root: Path, revision: str, rom_name: str) -> list[str]:
     try:
         source_snapshot.create(
@@ -86,7 +107,13 @@ def refresh_source(source_root: Path, project_root: Path, original: Path) -> lis
     snapshot = Path(project_root) / SOURCE_DIRECTORY
     try:
         record = source_snapshot.verify(snapshot)
-        if source_snapshot.current(snapshot, source_root, FOLDERS) and preview_data.RELATIVE_PATH in record["files"]:
+        preview_path = snapshot / preview_data.RELATIVE_PATH
+        current_preview = (
+            preview_path.is_file()
+            and json.loads(preview_path.read_text(encoding="utf-8")).get("schema_version")
+            == preview_data.SCHEMA_VERSION
+        )
+        if source_snapshot.current(snapshot, source_root, FOLDERS) and current_preview:
             return None
 
         def remake(fresh: Path) -> None:
@@ -100,8 +127,24 @@ def refresh_source(source_root: Path, project_root: Path, original: Path) -> lis
                 cut=_cut(record["revision"]),
                 export=lambda root: _export(root)(),
             )
+            # The expanded audio catalog aliases the same 617 owner bytes.
+            # Keep an older baseline's document shape during metadata refresh,
+            # so existing note/level edits can pass the normal conflict check.
+            baseline_path, fresh_path = original / DOCUMENT, fresh / DOCUMENT
+            if baseline_path.is_file():
+                baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+                generated = json.loads(fresh_path.read_text(encoding="utf-8"))
+                for old in baseline.get("resources", []):
+                    if old.get("id") != "music" or len(old.get("tracks", [])) != 3:
+                        continue
+                    for new in generated.get("resources", []):
+                        if new.get("id") == "music" and old.get("source_pool") == new.get("source_pool"):
+                            new["tracks"] = old["tracks"]
+                            fresh_path.write_text(json.dumps(generated, indent=2) + "\n", encoding="utf-8")
 
-        return source_snapshot.refresh(snapshot, original, documents(), remake, _validate_snapshot)
+        return source_snapshot.refresh(
+            snapshot, original, documents(), remake, _validate_snapshot, merge_document=_merge_added_metatiles
+        )
     except (source_snapshot.SnapshotError, assets.AssetsError, catalog.AuthoringError, OSError, ValueError) as exc:
         raise NutsMilkContentError(str(exc)) from exc
 
@@ -195,6 +238,7 @@ def build(project_root: Path, **_: object) -> dict[str, object]:
                 "actor-configurations",
                 "stage-timers",
                 "stage-bonus-steps",
+                "terrain-metatiles",
             ],
             "assembly": str(base),
             "resource_writer": report,

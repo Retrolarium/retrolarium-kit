@@ -35,7 +35,8 @@ local start_frame = nil
 local ready = false
 local ready_path = os.getenv("NUTS_MILK_PLAYTEST_READY")
 local silent = os.getenv("RETROLARIUM_TEST_SILENT") == "1"
-local select_frames = { [180] = true, [190] = true, [200] = true, [210] = true }
+-- The title defaults to GAME A. Four Select presses enter DESIGN instead.
+-- Starting directly keeps both built-in editor mode ($8E) and attract mode off.
 
 local function write_ready()
     if ready_path == nil or ready_path == "" then
@@ -52,7 +53,19 @@ local function write_ready()
         end
         file:write(tostring(memory:read_u8(0x06ff - index)))
     end
-    file:write("]}\n")
+    file:write(
+        '],"editor_mode":',
+        tostring(memory:read_u8(0x8e)),
+        ',"attract_mode":',
+        tostring(memory:read_u8(0xa7)),
+        ',"bonus_step":',
+        tostring(memory:read_u8(0x8f)),
+        ',"player_x":',
+        tostring(memory:read_u8(0x723)),
+        ',"player_y":',
+        tostring(memory:read_u8(0x720)),
+        "}\n"
+    )
     file:close()
 end
 
@@ -62,18 +75,21 @@ local function on_frame()
         machine.sound.ui_mute = true
     end
 
-    if select_frames[frame] then
-        select_field:set_value(1)
-    elseif select_frames[frame - 1] then
-        select_field:clear_value()
-    end
     if frame == 230 then
         start_field:set_value(1)
     elseif frame == 233 then
         start_field:clear_value()
     end
 
-    if not ready and frame > 230 and memory:read_u8(0x0020) == requested then
+    if
+        not ready
+        and frame > 230
+        and memory:read_u8(0x0020) == requested
+        and memory:read_u8(0x008e) == 0
+        and memory:read_u8(0x00a7) == 0
+        and memory:read_u8(0x00e5) == 0
+        and memory:read_u8(0x002e) == 1
+    then
         if start_frame == nil then
             start_frame = frame
         elseif frame >= start_frame + 60 then

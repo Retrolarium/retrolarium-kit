@@ -19,35 +19,70 @@ python rltool.py studio verify /path/to/source/.retrolarium/jp/nuts-milk-jp.rlj
 The build assembles the maintained ca65 source, then applies typed resource
 writers to the assembled image. An unmodified project must reproduce every
 original ROM byte. Resources include 512 CHR tiles, 50 fixed 16×11 stages, two
-palette tables, the title/menu display list, three fixed music streams, bounded
-actor motion/configuration, stage timers and bonus-mode parameters.
+palette tables, the title/menu display list, 18 native music/effect entries and
+three noise auditions, four writable terrain metatiles, bounded actor
+motion/configuration, stage timers and bonus-mode parameters.
 
 Marker-only edits preserve the original terrain RLE, including unused nibble
 bits. Terrain edits share the original level-pool capacity. Music editing
-retunes notes with fixed nine-frame timing; length changes, conditional noise
-effects and a complete sound-driver simulation are not claimed. Preview is
-host-side synthesis in Kit and reflects unsaved Studio edits.
+retunes notes at each entry's native fixed cadence (3, 5 or 9 frames, including
+initial counters). Shared stream aliases stay consistent; length changes and
+state-dependent stream transitions are not writable. Preview is host-side
+synthesis in Kit and reflects unsaved Studio edits. It includes pulse sweeps and
+separate auditions of the three conditional noise effects, with the native noise
+period, envelope and length operands. Score preview does not invent noise events
+in music that the game triggers from player actions. A complete sound-driver
+simulation is not claimed.
 
 Preparation also extracts native preview tables into
 `generated/assets/native-preview.json` inside the private source snapshot. It
 supplies rendering descriptors, display packets, title attributes and audio
-periods/register values. Kit and Studio contain only addresses and decoding
-rules, not copies of these tables. The snapshot record hashes this derived file.
-Re-prepare an older project to add it without discarding edits. The standalone
-`audio render-nuts-milk-wav` command requires its path through
-`--native-preview`.
+periods/register values, bonus sprite substitutions, the HUD and additional CHR
+animation mappings, including both single-tile spinning-hazard frame cycles.
+These hazards use 8×8 tiles, while actor compositions use 16×16 sprites. Kit and
+Studio contain only addresses and decoding rules, not copies of these tables.
+The snapshot record hashes this derived file. Re-prepare an older project to add
+it without discarding edits. The standalone `audio render-nuts-milk-wav` command
+requires its path through `--native-preview`.
 
 Re-running preparation refreshes changed maintained source. Saved resource edits
 carry forward only when their original document baseline is unchanged. A
 conflicting source update leaves the older project and its edits intact.
 
 Playtest uses MAME and a separate launch image with one guarded stage operand;
-the saved build is unchanged. Stages are numbered 1–50. Attract behavior is
-algorithmic, so no recorded Demo editor is exposed. Actor types whose roles are
-still unknown retain neutral slot names.
+the saved build is unchanged. The guarded operand is the normal game-start
+instruction at CPU $C23D, not the DESIGN/editor initializer at $E14A. Optional
+`--cell 0..175` sets the player slot in that launch image only; Studio's start
+chip and player library use this path. Native readiness checks reject editor and
+attract modes. Stages are numbered 1–50. Attract behavior is algorithmic, so no
+recorded Demo editor is exposed. Actor types whose roles are still unknown
+retain neutral slot names.
 
 ROMs, extracted payloads, prepared projects and reports remain private and
 untracked. Synthetic codec, refresh and audio tests are under
 `tests/games/nuts_milk/`. Real-ROM GUI acceptance runs locally through Studio's
 `tools/gui_regression/run_source.py`. Security, ACL and race suites run only on
 GitHub under the current project policy.
+
+Studio's main palette sample is one CHR sheet recolored by the selected row;
+stage palettes show the corresponding stage automatically. Native actor walk,
+state/fall poses and bonus bobbing are additional read-only animation views;
+their shared pixels remain editable in Graphics. The existing special-actor
+motion/configuration editors retain their bounded writes. Bonus scenes hide
+enemy/spring pieces as the gameplay loader does and show the separate goal
+actor, rather than exposing the intermediate DESIGN-mode scene.
+
+## Terrain metatiles
+
+The Metatiles tab exposes four shared 16×16 background blocks. Each block has
+four CHR indexes from the background pattern bank and a BG 0–3 palette selector.
+The palette is repeated in all four two-bit fields of the native attribute byte;
+three trailing bytes per descriptor and the adjacent sprite descriptors stay
+untouched. Appearance changes apply to all stages; terrain collision codes stay
+unchanged. Stage-dependent colours preview the last selected stage.
+
+Adding this resource to an older source project preserves existing edits only
+when every old resource baseline matches the new source. A source change under
+an existing edited resource still blocks migration. Audio display names follow
+[the call-site audit](nuts_milk_audio.md); codec IDs and saved labels stay
+stable.

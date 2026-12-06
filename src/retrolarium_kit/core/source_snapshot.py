@@ -193,12 +193,16 @@ def refresh(
     documents: Iterable[str],
     remake: Callable[[Path], None],
     check: Callable[[Path], None],
+    merge_document: Callable[[Path, Path, Path], bytes | None] | None = None,
 ) -> list[str]:
     """Replace `snapshot` with one of the current source, made by
     `remake(staging)`, carrying the edited documents over; `check(fresh)`
     must accept the carried edits. A document the new source changes under
     an edit stops the refresh. The old snapshot is kept beside the new one
-    (`<name>.before-refresh`) and `original` gets the new documents."""
+    (`<name>.before-refresh`) and `original` gets the new documents. An optional
+    caller-supplied merge can return a migrated edited document for a changed
+    baseline, or None to retain the conflict. It runs only in staging; validation
+    must accept its result before any current snapshot is replaced."""
     staging = Path(tempfile.mkdtemp(prefix=".snapshot-refresh-", dir=snapshot.parent))
     try:
         fresh = staging / snapshot.name
@@ -214,7 +218,12 @@ def refresh(
                 shutil.copyfile(mine, fresh / relative)
                 carried.append(relative)
             else:
-                conflicts.append(relative)
+                merged = merge_document(mine, original / relative, fresh / relative) if merge_document else None
+                if merged is None:
+                    conflicts.append(relative)
+                else:
+                    (fresh / relative).write_bytes(merged)
+                    carried.append(relative)
         if conflicts:
             raise SnapshotError(
                 "the game's source changed under edited documents ("

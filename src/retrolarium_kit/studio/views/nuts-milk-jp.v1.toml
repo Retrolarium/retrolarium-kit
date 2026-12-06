@@ -35,6 +35,17 @@ document = "content/graphics.json"
 capabilities = ["edit", "pixel-paint", "preview", "undo", "restore"]
 
 [[workspace.tabs]]
+id = "metatiles"
+title = "Metatiles"
+kind = "metatile.composer"
+group = "assets"
+document = "content/graphics.json"
+resource = "resource-bundle"
+codec = "nuts-milk.terrain-metatiles.v1"
+capabilities = ["edit", "preview", "undo"]
+depends_on = ["graphics", "palettes"]
+
+[[workspace.tabs]]
 id = "music"
 title = "Music"
 kind = "audio.sequencer"

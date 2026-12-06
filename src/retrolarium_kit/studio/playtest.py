@@ -1108,7 +1108,9 @@ def studio_pacman_round_playtest_plan(path: Path, *, mame: Path, round: int) -> 
     return plan
 
 
-def studio_nuts_milk_stage_playtest_plan(path: Path, *, mame: Path, stage: int) -> dict[str, Any]:
+def studio_nuts_milk_stage_playtest_plan(
+    path: Path, *, mame: Path, stage: int, cell: int | None = None
+) -> dict[str, Any]:
     """Launch an exact current Nuts & Milk Japan build through its native stage loader.
 
     The game's early stage-operand is changed only in a separate launch image;
@@ -1132,20 +1134,38 @@ def studio_nuts_milk_stage_playtest_plan(path: Path, *, mame: Path, stage: int) 
     artifact = Path(verification["artifact"]["absolute_path"]).resolve()
     original_image = artifact.read_bytes()
     image = bytearray(original_image)
-    operand = 0x215B
+    # $C23D initializes a normal game. $E14A belongs to the ROM's built-in
+    # level editor and must never be used as a gameplay start.
+    operand = 0x024E
     if len(image) != 24592 or image[:4] != b"NES\x1a":
         raise StudioProjectError("Nuts & Milk build is not the expected 24,592-byte iNES image")
-    if image[operand - 1 : operand + 3] != bytes((0xA9, 0x01, 0x85, 0x20)):
-        raise StudioProjectError("The guarded native stage operand at file 0x215B has changed")
+    if image[operand - 1 : operand + 3] != bytes((0xA9, 0x01, 0xA6, 0xA7)):
+        raise StudioProjectError("The guarded native game-start stage operand at file 0x024E has changed")
     original_byte = image[operand]
     image[operand] = stage
+    position_offset = None
+    if cell is not None:
+        if type(cell) is not int or not 0 <= cell < 176:
+            raise StudioProjectError("player cell must be in range 0..175")
+        from retrolarium_kit.games.nuts_milk.levels import decode_record
+
+        position_offset = 13840
+        for _ in range(stage - 1):
+            position_offset += image[position_offset]
+        record = decode_record(bytes(image[position_offset : position_offset + image[position_offset]]), stage)
+        if any(m["slot"] != 0 and m["cell"] == cell for m in record["markers"]):
+            raise StudioProjectError("playtest start overlaps another stage object")
+        position_offset += 1  # fixed header slot 0, the player
+        image[position_offset] = cell
     launch_image = Path(inspection["project_root"]) / "build" / "playtest" / f"nuts-milk-stage-{stage:02}.nes"
     launch_image.parent.mkdir(parents=True, exist_ok=True)
     launch_image.write_bytes(image)
     changed = [index for index, (before, after) in enumerate(zip(original_image, image)) if before != after]
     expected_changes = [] if stage == original_byte else [operand]
-    if changed != expected_changes:
-        raise StudioProjectError("The stage launch image must differ from the current build at exactly one byte")
+    if position_offset is not None and image[position_offset] != original_image[position_offset]:
+        expected_changes.append(position_offset)
+    if changed != sorted(expected_changes):
+        raise StudioProjectError("The launch image changed bytes outside its guarded stage/player operands")
 
     lua = Path(__file__).with_name("runtime") / "nuts_milk" / "playtest.lua"
     if not lua.is_file():
@@ -1175,7 +1195,7 @@ def studio_nuts_milk_stage_playtest_plan(path: Path, *, mame: Path, stage: int) 
             "environment": plan_environment,
             "project_file": inspection["project_file"],
             "script": {"path": str(lua.resolve()), "sha256": sha256_file(lua)},
-            "point": {"stage": stage},
+            "point": {"stage": stage, "cell": cell},
             "launch_image": {
                 "path": str(launch_image.resolve()),
                 "sha256": sha256_file(launch_image),

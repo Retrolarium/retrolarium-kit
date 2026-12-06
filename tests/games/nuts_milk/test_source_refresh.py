@@ -51,7 +51,9 @@ class SourceRefreshTests(unittest.TestCase):
         (self.source / content.MANIFEST).write_text(json.dumps(manifest))
         self.exported_value = 1
         self.preview_patch = patch.object(
-            content.preview_data, "extract", return_value={"fixture": "synthetic preview"}
+            content.preview_data,
+            "extract",
+            return_value={"fixture": "synthetic preview", "schema_version": content.preview_data.SCHEMA_VERSION},
         )
         self.preview_patch.start()
         self.addCleanup(self.preview_patch.stop)
@@ -99,6 +101,41 @@ class SourceRefreshTests(unittest.TestCase):
         self.assertEqual((self.snapshot / "generated/main.asm").read_text(), "; reviewed annotation\n")
         self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
         self.assertEqual(json.loads((self.original / content.DOCUMENT).read_text()), {"value": 1})
+        source_snapshot.verify(self.snapshot)
+
+    def test_new_metatiles_preserve_existing_edit_and_extend_the_original_baseline(self):
+        old = {"game": "synthetic", "resources": [{"id": "graphics", "value": 1}]}
+        edited = {"game": "synthetic", "resources": [{"id": "graphics", "value": 2}]}
+        new = {"game": "synthetic", "resources": [old["resources"][0], {"id": "terrain-metatiles", "value": 3}]}
+        (self.original / content.DOCUMENT).write_text(json.dumps(old))
+        (self.snapshot / content.DOCUMENT).write_text(json.dumps(edited))
+
+        def exporter(snapshot):
+            def export():
+                path = snapshot / content.DOCUMENT
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(new))
+
+            return export
+
+        content._export.side_effect = exporter
+        self.asm.write_text("; new source profile resource\n")
+        self.assertEqual(content.refresh_source(self.source, self.project, self.original), [content.DOCUMENT])
+        actual = json.loads((self.snapshot / content.DOCUMENT).read_text())
+        self.assertEqual(actual["resources"], [edited["resources"][0], new["resources"][1]])
+        self.assertEqual(json.loads((self.original / content.DOCUMENT).read_text()), new)
+
+    def test_preview_version_update_preserves_saved_resource_edit(self):
+        preview = self.snapshot / content.preview_data.RELATIVE_PATH
+        preview.write_text(json.dumps({"schema_version": content.preview_data.SCHEMA_VERSION - 1}))
+        record_path = self.snapshot / source_snapshot.RECORD
+        record = json.loads(record_path.read_text())
+        record["files"][content.preview_data.RELATIVE_PATH] = source_snapshot.sha256_file(preview)
+        record_path.write_text(json.dumps(record))
+        (self.snapshot / content.DOCUMENT).write_text('{"value": 2}')
+        self.assertEqual(content.refresh_source(self.source, self.project, self.original), [content.DOCUMENT])
+        self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
+        self.assertEqual(json.loads(preview.read_text())["schema_version"], content.preview_data.SCHEMA_VERSION)
         source_snapshot.verify(self.snapshot)
 
     def test_changed_baseline_keeps_older_project_and_its_edit(self):

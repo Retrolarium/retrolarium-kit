@@ -432,7 +432,7 @@ def command_studio_pacman_round_playtest_plan(args: argparse.Namespace) -> None:
 def command_studio_nuts_milk_stage_playtest_plan(args: argparse.Namespace) -> None:
     from retrolarium_kit.studio.playtest import studio_nuts_milk_stage_playtest_plan
 
-    print_json(studio_nuts_milk_stage_playtest_plan(args.project, mame=args.mame, stage=args.stage))
+    print_json(studio_nuts_milk_stage_playtest_plan(args.project, mame=args.mame, stage=args.stage, cell=args.cell))
 
 
 def command_studio_castle_excellent_point_playtest_plan(args: argparse.Namespace) -> None:
@@ -836,6 +836,7 @@ def add_parsers(commands: argparse._SubParsersAction) -> None:
     nuts_milk_stage_playtest.add_argument("project", type=Path)
     nuts_milk_stage_playtest.add_argument("--mame", type=Path, required=True)
     nuts_milk_stage_playtest.add_argument("--stage", type=int, required=True)
+    nuts_milk_stage_playtest.add_argument("--cell", type=int, help="optional launch-only player cell, 0..175")
     nuts_milk_stage_playtest.set_defaults(handler=command_studio_nuts_milk_stage_playtest_plan)
     castle_excellent_point_playtest = studio_commands.add_parser(
         "castle-excellent-point-playtest-plan",

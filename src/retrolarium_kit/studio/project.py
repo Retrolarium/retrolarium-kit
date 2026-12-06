@@ -136,6 +136,7 @@ CODECS = frozenset(
         "alien-soldier.demo.v1",
         "nes.chr-2bpp.v1",
         "nuts-milk.level-records.v1",
+        "nuts-milk.terrain-metatiles.v1",
         "nuts-milk.ppu-display-list.v1",
         "nuts-milk.audio-score.v1",
         "nuts-milk.oam-motion.v1",

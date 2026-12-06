@@ -1,8 +1,8 @@
-"""Bounded host-side APU preview for the three fixed Nuts & Milk score streams.
+"""Bounded host-side APU preview for native Nuts & Milk scores and sound effects.
 
 Score timing and timer writes follow the game's driver. PCM uses a host-side
 2A03 pulse/triangle model, nonlinear channel mixer and standard output filters;
-it does not run the 6502 driver or include its conditional noise effects.
+it does not run the 6502 driver. Conditional noise effects have separate auditions.
 """
 
 from __future__ import annotations
@@ -19,11 +19,13 @@ from pathlib import Path
 from typing import Any
 
 from retrolarium_kit.core.authoring import AuthoringError
+from retrolarium_kit.platform.nes.sound_effects import LENGTHS as _LENGTHS, NOISE_PERIODS as _NOISE_PERIODS
 from retrolarium_kit.games.nuts_milk.preview_data import audio_parameters
 from retrolarium_kit.games.nuts_milk.music import (
     CODEC,
     SOURCE_POOL_SHA256,
-    TRACKS,
+    ALL_TRACKS,
+    layout,
     _note_byte,
 )
 
@@ -34,7 +36,7 @@ PULSE_DUTY_RATIOS = (0.125, 0.25, 0.5, 0.75)
 PULSE_LENGTH = 40  # $4003/$4007 receive bit 5, selecting length-table entry 4.
 TRIANGLE_LENGTH = 20  # $400B receives bit 4, selecting length-table entry 2.
 TRIANGLE_SEQUENCE = tuple(range(15, -1, -1)) + tuple(range(16))
-TRACK_BY_ID = {item[0]: item for item in TRACKS}
+TRACK_BY_ID = {item[0]: item for item in ALL_TRACKS}
 CHANNELS = {"pulse1": 0, "pulse2": 1, "triangle": 2}
 
 
@@ -81,20 +83,20 @@ def _validated_track(resource: Mapping[str, Any], track_id: str) -> dict[str, An
     ) != (label, entry, address, steps):
         raise NutsMilkAudioPreviewError(f"score {track_id!r} differs from its fixed driver entry")
     channels = track.get("channels")
-    if not isinstance(channels, list) or len(channels) != 3:
+    stride, native_lanes = layout(track_id)
+    if not isinstance(channels, list) or len(channels) != len(native_lanes):
         raise NutsMilkAudioPreviewError(f"score {track_id!r} must contain all three fixed channels")
-    for channel, expected_id in zip(channels, CHANNELS):
+    for channel, (expected_id, lane, lane_steps, _frames, _counter) in zip(channels, native_lanes):
         if not isinstance(channel, dict) or channel.get("id") != expected_id:
             raise NutsMilkAudioPreviewError(f"score {track_id!r} channel order differs from the driver")
-        if channel.get("cpu_address") != address + CHANNELS[expected_id]:
+        if channel.get("cpu_address") != address + lane:
             raise NutsMilkAudioPreviewError(f"score {track_id!r}.{expected_id} address is fixed")
         values = channel.get("values")
-        if not isinstance(values, list) or len(values) != steps:
+        if not isinstance(values, list) or len(values) != lane_steps:
             raise NutsMilkAudioPreviewError(f"score {track_id!r}.{expected_id} must retain {steps} steps")
         for index, value in enumerate(values):
             _note_byte(value, f"{track_id}.{expected_id}[{index}]")
-            lane = CHANNELS[expected_id]
-            source_address = address - 0xF37A + index * 3 + lane
+            source_address = address - 0xF37A + index * stride + lane
             original_value = source_pool[source_address]
             if (original_value == 0x81) != (value == 0x81):
                 raise NutsMilkAudioPreviewError(
@@ -130,12 +132,12 @@ def _pulse_dac(phase: float, phase_step: float, duty: float) -> float:
     return max(0.0, min(1.0, value))
 
 
-def _apu_mix(pulse1: float, pulse2: float, triangle: float) -> float:
+def _apu_mix(pulse1: float, pulse2: float, triangle: float, noise: float = 0.0) -> float:
     """Approximate the nonlinear NES pulse/TND DAC mixer (noise is absent)."""
 
     pulse_sum = pulse1 + pulse2
     pulse = 0.0 if pulse_sum == 0.0 else 95.88 / (8128.0 / pulse_sum + 100.0)
-    tnd_input = triangle / 8227.0
+    tnd_input = triangle / 8227.0 + noise / 12241.0
     tnd = 0.0 if tnd_input == 0.0 else 159.79 / (1.0 / tnd_input + 100.0)
     return pulse + tnd
 
@@ -173,8 +175,11 @@ class _ApuOutputFilter:
 def _score_events(track: Mapping[str, Any], periods: list[int]) -> tuple[list[dict[str, Any]], int]:
     steps = int(track["step_count"])
     events: list[dict[str, Any]] = []
+    _, native_lanes = layout(str(track["id"]))
+    timings = {name: (frames, counter) for name, _offset, _steps, frames, counter in native_lanes}
     for channel in track["channels"]:
         name = str(channel["id"])
+        step_frames, counter = timings[name]
         for index, value in enumerate(channel["values"]):
             if value == 0x81:
                 events.append(
@@ -184,6 +189,7 @@ def _score_events(track: Mapping[str, Any], periods: list[int]) -> tuple[list[di
                         "command": "hold",
                         "timer_write": False,
                         "pulse_phase_reset": False,
+                        "game_frame": (index + 1) * step_frames - counter,
                     }
                 )
                 continue
@@ -193,7 +199,7 @@ def _score_events(track: Mapping[str, Any], periods: list[int]) -> tuple[list[di
                 {
                     "channel": name,
                     "step": index,
-                    "game_frame": (index + 1) * SCORE_FRAMES_PER_STEP,
+                    "game_frame": (index + 1) * step_frames - counter,
                     "command": "pitch",
                     "score_byte": value,
                     "period": period,
@@ -220,22 +226,28 @@ def render_track_pcm(
     """Return mono signed-16 PCM and an exact score-to-register-write trace."""
 
     rate = _integer(sample_rate, "sample_rate", 8_000, 96_000)
+    if track_id.startswith("noise-"):
+        return _render_noise_pcm(track_id, native_preview, rate)
     track = _validated_track(resource, track_id)
     audio = audio_parameters(native_preview)
     periods = audio["base_periods"]
     controls = audio["pulse_controls"]
     events, steps = _score_events(track, periods)
-    frames = (steps + 1) * SCORE_FRAMES_PER_STEP
+    _, native_lanes = layout(track_id)
+    timings = {name: (step_frames, counter) for name, _offset, _steps, step_frames, counter in native_lanes}
+    frames = max((count + 1) * step_frames - counter for _name, _offset, count, step_frames, counter in native_lanes)
     sample_count = round(frames * rate / NTSC_FRAME_HZ)
-    if sample_count > round(5.0 * rate):
-        raise NutsMilkAudioPreviewError("fixed score exceeds the 5-second preview limit")
+    if sample_count > round(40.0 * rate):
+        raise NutsMilkAudioPreviewError("fixed score exceeds the 40-second preview limit")
 
     lane_events: dict[str, dict[int, int]] = {name: {} for name in CHANNELS}
     for channel in track["channels"]:
         name = str(channel["id"])
         for index, value in enumerate(channel["values"]):
             if value != 0x81:
-                lane_events[name][round((index + 1) * SCORE_FRAMES_PER_STEP * rate / NTSC_FRAME_HZ)] = value
+                lane_events[name][round(((index + 1) * timings[name][0] - timings[name][1]) * rate / NTSC_FRAME_HZ)] = (
+                    value
+                )
 
     period = {name: 0 for name in CHANNELS}
     phase = {name: 0.0 for name in CHANNELS}
@@ -249,8 +261,14 @@ def render_track_pcm(
     quarter_accumulator = 0.0
     half_accumulator = 0.0
     envelope_period = {name: control & 0x0F for name, control in controls.items()}
-    triangle_dac = TRIANGLE_SEQUENCE[0]
+    triangle_dac = TRIANGLE_SEQUENCE[0] if any(lane["id"] == "triangle" for lane in track["channels"]) else 0
     output_filter = _ApuOutputFilter(rate)
+    sweep = 0
+    if track_id in ("effect-f591", "effect-f594", "effect-f599", "effect-f5da"):
+        sweep = audio["effect_sweeps"]["pulse2"]
+    elif track_id == "effect-f597":
+        sweep = audio["effect_sweeps"]["pulse2-alt"]
+    sweep_divider = 0
 
     for sample_index in range(sample_count):
         for name, lane in lane_events.items():
@@ -277,6 +295,8 @@ def render_track_pcm(
                     envelope_divider[name] = envelope_period[name]
                     if envelope[name] > 0:
                         envelope[name] -= 1
+                    elif controls[name] & 0x20:
+                        envelope[name] = 15
                 else:
                     envelope_divider[name] -= 1
             if triangle_reload:
@@ -289,8 +309,20 @@ def render_track_pcm(
         while half_accumulator >= 1.0:
             half_accumulator -= 1.0
             for name in CHANNELS:
-                if length[name] > 0:
+                halt = controls.get(name, 0) & 0x20 if name != "triangle" else 0
+                if length[name] > 0 and not halt:
                     length[name] -= 1
+            if sweep & 0x80 and sweep & 7:
+                if sweep_divider == 0:
+                    sweep_divider = (sweep >> 4) & 7
+                    delta = period["pulse2"] >> (sweep & 7)
+                    target = period["pulse2"] + (-delta if sweep & 8 else delta)
+                    if 8 <= target <= 0x7FF:
+                        period["pulse2"] = target
+                    else:
+                        length["pulse2"] = 0
+                else:
+                    sweep_divider -= 1
 
         pulse_levels = {"pulse1": 0.0, "pulse2": 0.0}
         for name in ("pulse1", "pulse2"):
@@ -300,8 +332,9 @@ def render_track_pcm(
                 phase_step = frequency / rate
                 control = controls[name]
                 duty = PULSE_DUTY_RATIOS[(control >> 6) & 0x03]
-                if length[name] > 0:
-                    pulse_levels[name] = _pulse_dac(phase[name], phase_step, duty) * envelope[name]
+                if length[name] > 0 and 8 <= current_period <= 0x7FF:
+                    volume = control & 15 if control & 0x10 else envelope[name]
+                    pulse_levels[name] = _pulse_dac(phase[name], phase_step, duty) * volume
                 phase[name] = math.fmod(phase[name] + phase_step, 1.0)
 
         current_period = period["triangle"]
@@ -324,13 +357,81 @@ def render_track_pcm(
         "steps": steps,
         "game_frames": frames,
         "frame_rate_hz": NTSC_FRAME_HZ,
-        "initial_silence_frames": SCORE_FRAMES_PER_STEP,
-        "apu_register_init": {"$4015": "0F", "$4000": "CA", "$4001": "00", "$4004": "C4", "$4005": "00", "$4008": "20"},
+        "initial_silence_frames": min(
+            step_frames - counter for _name, _offset, _count, step_frames, counter in native_lanes
+        ),
+        "apu_register_init": {
+            "$4015": "0F",
+            "$4000": f"{controls['pulse1']:02X}",
+            "$4001": "00",
+            "$4004": f"{controls['pulse2']:02X}",
+            "$4005": f"{sweep:02X}",
+            "$4008": f"{audio['triangle_linear_reload']:02X}",
+        },
         "events": events,
         "audio_model": "host-side 2A03 pulse/triangle DAC model with nonlinear NES mixer, anti-aliased pulse edges and HP90/HP440/LP14k output filters",
         "omitted_runtime_audio": "conditional noise effects from Func_B00_F2A4; device-specific analog tolerances and exact frame-sequencer start phase",
     }
     return bytes(samples), trace
+
+
+def _render_noise_pcm(track_id: str, native_preview: Mapping[str, Any], rate: int) -> tuple[bytes, dict[str, Any]]:
+    audio = audio_parameters(native_preview)
+    try:
+        index = int(track_id.removeprefix("noise-"))
+        if not 0 <= index < 3:
+            raise ValueError()
+        register = audio["noise_periods"][index]
+        control, length_register = audio["noise_control"], audio["noise_length"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise NutsMilkAudioPreviewError("noise effect is absent from the extracted native metadata") from error
+    envelope, divider, length = 15, control & 15, _LENGTHS[length_register >> 3]
+    shift, clocks, quarter, half = 1, 0.0, 0.0, 0.0
+    samples = bytearray()
+    output_filter = _ApuOutputFilter(rate)
+    active_samples = 0
+    for _ in range(round(1.6 * rate)):
+        clocks += NTSC_CPU_HZ / (_NOISE_PERIODS[register & 15] * rate)
+        while clocks >= 1:
+            clocks -= 1
+            feedback = (shift ^ (shift >> (6 if register & 0x80 else 1))) & 1
+            shift = (shift >> 1) | (feedback << 14)
+        quarter += 240.0 / rate
+        if quarter >= 1:
+            quarter -= 1
+            if divider:
+                divider -= 1
+            else:
+                divider = control & 15
+                if envelope:
+                    envelope -= 1
+                elif control & 0x20:
+                    envelope = 15
+        half += 120.0 / rate
+        if half >= 1:
+            half -= 1
+            if length and not control & 0x20:
+                length -= 1
+        level = (control & 15 if control & 0x10 else envelope) if length and not shift & 1 else 0
+        active_samples += level > 0
+        value = output_filter.process(_apu_mix(0, 0, 0, level) * 1.35)
+        samples.extend(struct.pack("<h", round(max(-1.0, min(1.0, value)) * 32767)))
+    return bytes(samples), {
+        "track": track_id,
+        "driver_entry": "$F2A4",
+        "game_frames": 96,
+        "audio_model": "host-side 2A03 noise LFSR, envelope, length counter and nonlinear NES mixer",
+        "active_samples": active_samples,
+        "events": [
+            {
+                "channel": "noise",
+                "register_period": register,
+                "register_control": control,
+                "register_length": length_register,
+            }
+        ],
+        "omitted_runtime_audio": "Game-event triggering is auditioned separately from score streams",
+    }
 
 
 def render_nuts_milk_track_wav(
