@@ -15,14 +15,17 @@ from retrolarium_kit.games.nuts_milk import content
 
 
 class SourceRefreshTests(unittest.TestCase):
+    source_folder = "generated"
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         self.source, self.project, self.original = root / "source", root / "project", root / "original"
-        for folder in ("generated", "assets", "config"):
+        for folder in (self.source_folder, "assets", "config"):
             (self.source / folder).mkdir(parents=True)
-        self.asm = self.source / "generated/main.asm"
+        self.asm_relative = f"{self.source_folder}/main.asm"
+        self.asm = self.source / self.asm_relative
         self.asm.write_text("; first annotation\n")
         self.rom = root / "synthetic.nes"
         self.rom.write_bytes(bytes(32))
@@ -98,7 +101,7 @@ class SourceRefreshTests(unittest.TestCase):
         (self.snapshot / content.DOCUMENT).write_text('{"value": 2}')
         self.asm.write_text("; reviewed annotation\n")
         self.assertEqual(content.refresh_source(self.source, self.project, self.original), [content.DOCUMENT])
-        self.assertEqual((self.snapshot / "generated/main.asm").read_text(), "; reviewed annotation\n")
+        self.assertEqual((self.snapshot / self.asm_relative).read_text(), "; reviewed annotation\n")
         self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
         self.assertEqual(json.loads((self.original / content.DOCUMENT).read_text()), {"value": 1})
         source_snapshot.verify(self.snapshot)
@@ -144,9 +147,13 @@ class SourceRefreshTests(unittest.TestCase):
         self.exported_value = 3
         with self.assertRaisesRegex(content.NutsMilkContentError, "keeps its older source"):
             content.refresh_source(self.source, self.project, self.original)
-        self.assertEqual((self.snapshot / "generated/main.asm").read_text(), "; first annotation\n")
+        self.assertEqual((self.snapshot / self.asm_relative).read_text(), "; first annotation\n")
         self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
         source_snapshot.verify(self.snapshot)
+
+
+class MaintainedLayoutRefreshTests(SourceRefreshTests):
+    source_folder = "src"
 
 
 if __name__ == "__main__":

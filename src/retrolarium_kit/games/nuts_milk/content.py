@@ -18,7 +18,8 @@ from retrolarium_kit.platform.nes.resources import build_resources, decode_resou
 
 PROFILE = "nuts-milk-jp.v1"
 SOURCE_DIRECTORY = "nuts-milk-source"
-FOLDERS = ("generated", "assets", "config")
+# Keep generated for older published source layouts and derived snapshot data.
+FOLDERS = ("src", "generated", "assets", "config")
 MANIFEST = "assets/manifest.json"
 DOCUMENT = "content/graphics.json"
 ROM_NAME = "nuts-milk-j.nes"
@@ -233,12 +234,19 @@ def build(project_root: Path, **_: object) -> dict[str, object]:
     try:
         record = source_snapshot.verify(snapshot)
         _validate_actor_configuration_document(snapshot / DOCUMENT)
-        base = snapshot / "generated/build/source-base.nes"
+        modern = (snapshot / "src/revisions/jp.asm").is_file()
+        assembly_root = snapshot if modern else snapshot / "generated"
+        base = assembly_root / "build/source-base.nes"
         base.parent.mkdir(parents=True, exist_ok=True)
         suite = materialize_build_toolchain("nes")
         _ca65_build(
-            {"source": "main.asm", "linker_config": "linker.cfg", "object": "build/main.o", "map": "build/main.map"},
-            snapshot / "generated",
+            {
+                "source": "src/revisions/jp.asm" if modern else "main.asm",
+                "linker_config": "config/linker/nrom128.cfg" if modern else "linker.cfg",
+                "object": "build/main.o",
+                "map": "build/main.map",
+            },
+            assembly_root,
             base,
             suite,
         )
