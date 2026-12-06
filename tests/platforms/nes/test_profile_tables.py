@@ -16,6 +16,26 @@ from retrolarium_kit.platform.nes import profile_tables
 
 
 class ProfileResourceTablesTests(unittest.TestCase):
+    def test_native_spans_bind_to_resource_parameters(self) -> None:
+        profile = {
+            "revisions": [{"id": "fixture"}],
+            "resources": [
+                {"id": "art", "codec": "nes.chr-2bpp.v1", "parameters": {"file_offset": 16, "size": 8}},
+            ],
+        }
+        bindings = {"patterns": "art"}
+        self.assertEqual(
+            {"patterns": {"file_offset": 16, "size": 8}},
+            profile_tables._profile_tables(profile, "fixture", {"patterns"}, bindings),
+        )
+        profile["revisions"][0]["resource_overrides"] = [{"id": "art", "parameters": {"file_offset": 24}}]
+        self.assertEqual(
+            {"patterns": {"file_offset": 24, "size": 8}},
+            profile_tables._profile_tables(profile, "fixture", {"patterns"}, bindings),
+        )
+        with self.assertRaisesRegex(profile_tables.ProfileTablesError, "no tables or resource bindings"):
+            profile_tables._profile_tables(profile, "fixture", {"patterns"}, {"patterns": "missing"})
+
     def test_tables_can_span_resources_with_revision_overrides(self) -> None:
         profile = {
             "revisions": [

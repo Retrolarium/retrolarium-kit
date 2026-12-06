@@ -19,6 +19,10 @@ among the instructions assembled after that label ("immediate": 0 is the
 first). Lines a revision does not assemble are skipped, so one spec serves
 every revision built from the same source.
 
+An entry may also name `resource`: its span is then compared directly with
+that resource's file_offset/size parameters, including revision overrides.
+This covers fixed-span codecs such as CHR without inventing byte-tables data.
+
 Each revision says which debug file to read and how offsets count: "image"
 from the start of the output file, or "payload" from the start of the
 segment the value lies in (an FDS file or a Vs. PRG payload).
@@ -219,7 +223,7 @@ def listing(game_root: Path, spec: dict, which: str) -> list[str]:
     return [f"{index} {text}" for index, (_, _, text) in enumerate(debug.immediates(label))]
 
 
-def _profile_tables(profile: dict, revision_id: str, names: set[str]) -> dict:
+def _profile_tables(profile: dict, revision_id: str, names: set[str], bindings: dict[str, str] | None = None) -> dict:
     """A revision's tables as config/game_profile.json records them: the
     byte-tables resources naming these tables, from the revision's own
     resources or from the shared ones with the revision's override."""
@@ -228,7 +232,21 @@ def _profile_tables(profile: dict, revision_id: str, names: set[str]) -> dict:
         raise ProfileTablesError(f"{revision_id} is not a revision of the profile")
     own = revision.get("resources")
     recorded = {}
+    bindings = bindings or {}
     for resource in own if own is not None else profile.get("resources", []):
+        # A spec entry with `resource` binds a native span directly to that
+        # resource's file_offset/size; it need not use the byte-tables codec.
+        bound = {name for name in names if bindings.get(name) == resource["id"]}
+        if bound:
+            parameters = dict(resource.get("parameters", {}))
+            if own is None:
+                for override in revision.get("resource_overrides") or []:
+                    if override.get("id") == resource["id"]:
+                        parameters.update(override.get("parameters", {}))
+            for name in bound:
+                if name in recorded:
+                    raise ProfileTablesError(f"{revision_id}: resource binding {name} is ambiguous")
+                recorded[name] = {key: parameters.get(key) for key in ("file_offset", "size")}
         if resource.get("codec") != CODEC:
             continue
         tables = resource.get("parameters", {}).get("tables", {})
@@ -236,13 +254,13 @@ def _profile_tables(profile: dict, revision_id: str, names: set[str]) -> dict:
             for override in revision.get("resource_overrides") or []:
                 if override.get("id") == resource["id"] and "tables" in override.get("parameters", {}):
                     tables = override["parameters"]["tables"]
-        for name in sorted(names & tables.keys()):
+        for name in sorted((names - bindings.keys()) & tables.keys()):
             if name in recorded:
                 raise ProfileTablesError(f"{revision_id}: table {name} belongs to more than one {CODEC} resource")
             recorded[name] = tables[name]
     missing = names - recorded.keys()
     if missing:
-        raise ProfileTablesError(f"{revision_id}: the profile has no {CODEC} tables {sorted(missing)}")
+        raise ProfileTablesError(f"{revision_id}: the profile has no tables or resource bindings {sorted(missing)}")
     return recorded
 
 
@@ -259,8 +277,10 @@ def check(game_root: Path, spec: dict, revisions: set[str] | None = None) -> lis
     for revision, tables in built.items():
         settings = spec["revisions"][revision]
         engine = settings.get("engine") or spec["revisions"][settings["match"]["revision"]]["engine"]
-        names = {entry["name"] for entry in spec["engines"][engine]}
-        recorded = _profile_tables(profile, revision, names)
+        entries = spec["engines"][engine]
+        names = {entry["name"] for entry in entries}
+        bindings = {entry["name"]: entry["resource"] for entry in entries if "resource" in entry}
+        recorded = _profile_tables(profile, revision, names, bindings)
         for name, place in tables.items():
             have = recorded.get(name)
             if have != place:
