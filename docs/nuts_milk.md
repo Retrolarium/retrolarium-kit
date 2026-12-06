@@ -54,9 +54,11 @@ the saved build is unchanged. The guarded operand is the normal game-start
 instruction at CPU $C23D, not the DESIGN/editor initializer at $E14A. Optional
 `--cell 0..175` sets the player slot in that launch image only; Studio's start
 chip and player library use this path. Native readiness checks reject editor and
-attract modes. Stages are numbered 1–50. Attract behavior is algorithmic, so no
-recorded Demo editor is exposed. Actor types whose roles are still unknown
-retain neutral slot names.
+attract modes. Stages are numbered 1–50. Attract play reads 18 button/countdown
+records at CPU $C070; durations count control reads (possibly several per video
+frame), with zero meaning 256 reads. No Demo editor is exposed: writable
+execution/lifetime bounds remain unqualified. Actor types whose roles are still
+unknown retain neutral slot names.
 
 ROMs, extracted payloads, prepared projects and reports remain private and
 untracked. Synthetic codec, refresh and audio tests are under

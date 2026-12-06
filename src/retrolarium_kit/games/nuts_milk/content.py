@@ -7,14 +7,14 @@ import json
 from pathlib import Path
 
 from retrolarium_kit.core import assets, source_snapshot
-from retrolarium_kit.core.build_toolchains import materialize_build_toolchain
-from retrolarium_kit.core.project import _ca65_build
 from retrolarium_kit.core.authoring import AuthoringError
+from retrolarium_kit.core.build_toolchains import materialize_build_toolchain
+from retrolarium_kit.core.errors import KitError
 from retrolarium_kit.core.file_io import atomic_write, atomic_write_json
 from retrolarium_kit.core.game_profiles import load_game_profile, recognize_revision
-from retrolarium_kit.platform.nes.resources import decode_resources, parse_resource_document, build_resources
-from retrolarium_kit.games.nuts_milk import preview_data
-from retrolarium_kit.core.errors import KitError
+from retrolarium_kit.core.project import _ca65_build
+from retrolarium_kit.games.nuts_milk import music, preview_data
+from retrolarium_kit.platform.nes.resources import build_resources, decode_resources, parse_resource_document
 
 PROFILE = "nuts-milk-jp.v1"
 SOURCE_DIRECTORY = "nuts-milk-source"
@@ -130,7 +130,8 @@ def refresh_source(source_root: Path, project_root: Path, original: Path) -> lis
                 cut=_cut(record["revision"]),
                 export=lambda root: _export(root)(),
             )
-            # The expanded audio catalog aliases the same 617 owner bytes.
+            # Old catalogs and the former contiguous bonus view alias the same
+            # owner bytes. Retain only a validated, unedited original baseline.
             # Keep an older baseline's document shape during metadata refresh,
             # so existing note/level edits can pass the normal conflict check.
             baseline_path, fresh_path = original / DOCUMENT, fresh / DOCUMENT
@@ -138,7 +139,9 @@ def refresh_source(source_root: Path, project_root: Path, original: Path) -> lis
                 baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
                 generated = json.loads(fresh_path.read_text(encoding="utf-8"))
                 for old in baseline.get("resources", []):
-                    if old.get("id") != "music" or len(old.get("tracks", [])) != 3:
+                    if old.get("id") != "music":
+                        continue
+                    if music.resolve_pool(old) != bytes(old.get("source_pool", [])):
                         continue
                     for new in generated.get("resources", []):
                         if new.get("id") == "music" and old.get("source_pool") == new.get("source_pool"):

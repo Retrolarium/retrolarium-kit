@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from retrolarium_kit.core.authoring import ResourceSpec
 from retrolarium_kit.platform.nes.resources import (
     Encoded,
     NesCodec,
     NesResourceError,
-    _EncodedSpan,
     _byte,
+    _EncodedSpan,
     _integer,
     _matrix,
     _span,
@@ -29,6 +30,7 @@ SLOT_CODES = (9, 8, 8, 8, 7, 7, 5, 5, 5, 5, 5)
 
 def _position_markers(header: bytes) -> list[dict[str, int | str]]:
     markers: list[dict[str, int | str]] = []
+    active_fruits = 0
     for slot, code in enumerate(SLOT_CODES):
         position = header[slot + 1]
         if position == 0xFF:
@@ -37,8 +39,9 @@ def _position_markers(header: bytes) -> list[dict[str, int | str]]:
             raise NesResourceError(f"level marker slot {slot} position {position} is outside 16x11")
         actual_code = code
         if code == 5:
-            flag_index = slot - 6
-            actual_code = 5 + ((header[12] >> (7 - flag_index)) & 1)
+            # $EA09 rotates the selector only after a non-$FF position.
+            actual_code = 5 + ((header[12] >> (7 - active_fruits)) & 1)
+            active_fruits += 1
         markers.append({"slot": slot, "code": actual_code, "cell": position})
     cells = [int(marker["cell"]) for marker in markers]
     if len(set(cells)) != len(cells):
@@ -146,18 +149,20 @@ def _encode_record(
         slots[slot_index] = cell
         seen_cells.add(cell)
     header = bytearray([0xFF] * HEADER_SIZE)
-    # Bits 7..3 select A/B for slots 6..10. Preserve bits for disabled slots,
-    # which the document intentionally does not interpret. The low three bits
-    # are reserved and are kept in selector_reserved.
+    # Bits are consumed densely by active fruit slots, not by header index.
+    # Preserve the unused tail of the original selector; low three bits remain
+    # exposed as selector_reserved for the existing document contract.
     selector_bits = source_record[12] & 0xF8
     header[12] = reserved
     code_by_slot = {int(marker["slot"]): int(marker["code"]) for marker in markers}
+    active_fruits = 0
     for slot_index, cell in enumerate(slots):
         if cell is None:
             continue
         header[slot_index + 1] = cell
         if SLOT_CODES[slot_index] == 5:
-            mask = 1 << (7 - (slot_index - 6))
+            mask = 1 << (7 - active_fruits)
+            active_fruits += 1
             if code_by_slot[slot_index] == 6:
                 selector_bits |= mask
             else:

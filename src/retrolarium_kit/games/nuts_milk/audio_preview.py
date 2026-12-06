@@ -19,15 +19,16 @@ from pathlib import Path
 from typing import Any
 
 from retrolarium_kit.core.authoring import AuthoringError
-from retrolarium_kit.platform.nes.sound_effects import LENGTHS as _LENGTHS, NOISE_PERIODS as _NOISE_PERIODS
-from retrolarium_kit.games.nuts_milk.preview_data import audio_parameters
 from retrolarium_kit.games.nuts_milk.music import (
+    ALL_TRACKS,
     CODEC,
     SOURCE_POOL_SHA256,
-    ALL_TRACKS,
-    layout,
     _note_byte,
+    layout,
 )
+from retrolarium_kit.games.nuts_milk.preview_data import audio_parameters
+from retrolarium_kit.platform.nes.sound_effects import LENGTHS as _LENGTHS
+from retrolarium_kit.platform.nes.sound_effects import NOISE_PERIODS as _NOISE_PERIODS
 
 NTSC_CPU_HZ = 1_789_773.0
 NTSC_FRAME_HZ = 60.0988
@@ -75,6 +76,9 @@ def _validated_track(resource: Mapping[str, Any], track_id: str) -> dict[str, An
     if track is None:
         raise NutsMilkAudioPreviewError(f"score {track_id!r} is missing from the music resource")
     _track_name, entry, address, steps, label = definition
+    legacy_bonus = track_id == "sequence-f37b" and track.get("step_count") == 191 and track.get("stride") == 1
+    if legacy_bonus:
+        steps = 191
     if (
         track.get("label"),
         track.get("entry_point"),
@@ -83,7 +87,7 @@ def _validated_track(resource: Mapping[str, Any], track_id: str) -> dict[str, An
     ) != (label, entry, address, steps):
         raise NutsMilkAudioPreviewError(f"score {track_id!r} differs from its fixed driver entry")
     channels = track.get("channels")
-    stride, native_lanes = layout(track_id)
+    stride, native_lanes = layout(track_id, legacy_bonus=legacy_bonus)
     if not isinstance(channels, list) or len(channels) != len(native_lanes):
         raise NutsMilkAudioPreviewError(f"score {track_id!r} must contain all three fixed channels")
     for channel, (expected_id, lane, lane_steps, _frames, _counter) in zip(channels, native_lanes):
@@ -102,6 +106,14 @@ def _validated_track(resource: Mapping[str, Any], track_id: str) -> dict[str, An
                 raise NutsMilkAudioPreviewError(
                     f"{track_id}.{expected_id}[{index}] must retain its fixed $81 hold-command type"
                 )
+    if legacy_bonus:
+        # Validate all old editable bytes above, then audition the native lane.
+        track = {
+            **track,
+            "step_count": 64,
+            "stride": 3,
+            "channels": [{**channels[0], "values": channels[0]["values"][::3]}],
+        }
     return track
 
 

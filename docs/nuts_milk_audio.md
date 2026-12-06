@@ -33,3 +33,8 @@ S11–S13 are components of one native splash, in the order S13 → S12 → S11.
 separate previews audition one extracted noise setting each; they are not three
 independent in-game explosion or splash variants. The host preview remains a
 bounded synthesis rather than a complete emulation of every game state.
+
+Bonus triangle uses 64 notes from $F37B with stride three ($F289-$F29D), sharing
+the title score's second lane. Earlier 191-byte contiguous bonus documents still
+build with edits at their original owner addresses; Listen samples their native
+lane. Newly prepared documents expose only those 64 notes.

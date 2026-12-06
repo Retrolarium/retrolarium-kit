@@ -9,15 +9,16 @@ from __future__ import annotations
 import hashlib
 import json
 import struct
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from retrolarium_kit.core.authoring import AuthoringError
 from retrolarium_kit.games.nuts_milk.screens import decode_list
 
 RELATIVE_PATH = "generated/assets/native-preview.json"
 SCHEMA = "retrolarium.nuts-milk-native-preview"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 ROM_SHA256 = "e70b0059f7e3fea7ebaebf2bc4b80468ddad0b04e344e8e5359a3fa55f48dd28"
 
 

@@ -37,6 +37,34 @@ class NativeCodecTests(unittest.TestCase):
         self.assertEqual(encoded, bytes(expected))
         self.assertEqual(encoded[-1] >> 4, 15)
 
+    def test_fruit_selector_skips_empty_header_slots(self):
+        source = bytearray(stage_record())
+        source[7:12] = bytes((255, 12, 255, 24, 255))
+        source[12] = 0b10010101
+        stage = levels.decode_record(bytes(source), 1)
+        self.assertEqual([(m["slot"], m["code"]) for m in stage["markers"]], [(7, 6), (9, 5)])
+
+    def test_deleting_first_fruit_keeps_other_types_in_native_overlay(self):
+        source = bytearray(stage_record())
+        source[7:12] = bytes((10, 20, 30, 40, 50))
+        source[12] = 0b10101101
+        stage = levels.decode_record(bytes(source), 1)
+        markers = stage["markers"][1:]
+        encoded = levels._encode_record(
+            stage, 1, tuple(map(tuple, stage["tiles"])), markers, stage["selector_reserved"], bytes(source)
+        )
+        # Independent native $E9F8/$EA09 overlay: $FF skips ROL completely.
+        selector = encoded[12]
+        native_types = []
+        for position in encoded[7:12]:
+            if position != 255:
+                native_types.append(5 + (selector >> 7))
+                selector = (selector << 1) & 255
+        self.assertEqual(native_types, [5, 6, 5, 6])
+        self.assertEqual(encoded[7:12], bytes((255, 20, 30, 40, 50)))
+        self.assertEqual(encoded[12] & 15, source[12] & 15)
+        self.assertEqual(encoded[13:], source[13:])
+
     def test_level_pool_budget_covers_all_fifty_records(self):
         source = stage_record()
         payload = source * 50

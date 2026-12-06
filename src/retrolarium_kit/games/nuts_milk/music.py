@@ -47,7 +47,7 @@ EXTRA_TRACKS = (
     ("sequence-f3da", "$F064", 0xF3DA, 32, "Interlude · $F064"),
     ("sequence-f503", "$F01B", 0xF503, 64, "Stage theme · odd rounds"),
     ("sequence-f544", "$F01B", 0xF544, 64, "Stage theme · even rounds"),
-    ("sequence-f37b", "$F039", 0xF37B, 191, "Bonus theme"),
+    ("sequence-f37b", "$F039", 0xF37B, 64, "Bonus theme"),
     ("effect-f585", "$F09A", 0xF585, 5, "Sound effect · $F09A"),
     ("effect-f58b", "$F0B1", 0xF58B, 5, "Sound effect · $F0B1"),
     ("effect-f591", "$F10C", 0xF591, 2, "Sound effect · $F10C"),
@@ -89,15 +89,18 @@ DISPLAY_LABELS = {
 }
 
 
-def layout(track_id: str) -> tuple[int, tuple[tuple[str, int, int, int, int], ...]]:
+def layout(track_id: str, *, legacy_bonus: bool = False) -> tuple[int, tuple[tuple[str, int, int, int, int], ...]]:
     """Stride and (APU lane, offset, notes, frames/step, initial counter)."""
     definition = next((v for v in ALL_TRACKS if v[0] == track_id), None)
     if definition is None:
         raise NesResourceError(f"unknown audio entry {track_id}")
     steps = definition[3]
+    if track_id == "sequence-f37b":
+        # $F289-$F29D advances three bytes in bonus mode, even with $3E clear.
+        return (1, (("triangle", 0, 191, 9, 0),)) if legacy_bonus else (3, (("triangle", 0, 64, 9, 0),))
     if track_id in {v[0] for v in TRACKS} or track_id in ("sequence-f37a", "sequence-f3da"):
         return 3, tuple((name, offset, steps, 9, 0) for name, offset in CHANNELS)
-    if track_id in ("sequence-f503", "sequence-f544", "sequence-f37b"):
+    if track_id in ("sequence-f503", "sequence-f544"):
         return 1, (("triangle", 0, steps, 9, 0),)
     if track_id == "effect-f5b9":
         return 1, (("pulse1", 0, 30, 5, 0), ("pulse2", 1, 29, 3, 0))
@@ -113,9 +116,11 @@ def layout(track_id: str) -> tuple[int, tuple[tuple[str, int, int, int, int], ..
     )
 
 
-def track_document(pool: bytes, definition: tuple) -> dict[str, Any]:
+def track_document(pool: bytes, definition: tuple, *, legacy_bonus: bool = False) -> dict[str, Any]:
     track_id, entry, pointer, steps, label = definition
-    stride, lanes = layout(track_id)
+    stride, lanes = layout(track_id, legacy_bonus=legacy_bonus)
+    if legacy_bonus:
+        steps = 191
     channels = []
     for channel_id, lane, count, frames, counter in lanes:
         start = pointer - POOL_CPU_START + lane
@@ -177,7 +182,15 @@ def resolve_pool(raw: dict[str, Any]) -> bytes:
         raise NesResourceError("audio document must retain the original or expanded entry catalog")
     changed: dict[int, int] = {}
     for actual, expected in zip(definitions, ALL_TRACKS):
-        original = track_document(source, expected)
+        # Earlier expanded documents exposed a contiguous 191-byte bonus view.
+        # Preserve its edits at their original owner addresses when building.
+        legacy_bonus = (
+            expected[0] == "sequence-f37b"
+            and isinstance(actual, dict)
+            and actual.get("step_count") == 191
+            and actual.get("stride") == 1
+        )
+        original = track_document(source, expected, legacy_bonus=legacy_bonus)
         if isinstance(actual, dict) and "stride" not in actual:
             actual = {
                 **actual,
@@ -189,7 +202,7 @@ def resolve_pool(raw: dict[str, Any]) -> bytes:
         if any(actual.get(key) != original[key] for key in original if key != "channels"):
             raise NesResourceError("audio entry identity/length differs from the native layout")
         lanes = actual.get("channels")
-        stride, _ = layout(expected[0])
+        stride, _ = layout(expected[0], legacy_bonus=legacy_bonus)
         if not isinstance(lanes, list) or len(lanes) != len(original["channels"]):
             raise NesResourceError("audio entry channel count differs from the native layout")
         for lane, baseline in zip(lanes, original["channels"]):
