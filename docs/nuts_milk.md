@@ -49,6 +49,33 @@ Re-running preparation refreshes changed maintained source. Saved resource edits
 carry forward only when their original document baseline is unchanged. A
 conflicting source update leaves the older project and its edits intact.
 
+## Maintained source builds
+
+The current source entry is `src/revisions/jp.asm`, with native layout in
+`config/linker/nrom128.cfg`. Kit also accepts the earlier published
+`generated/main.asm` layout. Repository Make builds use extracted assets under
+`assets/generated/`; `split` overwrites those assets, while ordinary builds
+consume the current files. Studio preparation extracts its own original assets
+inside an immutable source snapshot; root asset edits belong to the direct
+source build, and Studio edits its project documents.
+
+The source's `verify` target compares against the original ROM. `studio verify`
+instead checks that an artifact matches its current project/documents. It can
+accept an intentionally changed artifact. Neither check substitutes for the
+other.
+
+Kit identifies the original input before resource serialization. It assembles
+the maintained source separately, then applies document changes to that result.
+Independent code edits survive; conflicting source/document writes to the same
+byte are rejected. Native image size and header stay fixed. The resource codecs
+retain their original-source identity checks. Annotating a source must preserve
+the original bytes, while an intentional code edit is allowed to change them.
+
+Source `profile-check` compares eight fixed resource spans with ld65 symbols
+through `config/profile_tables.json`. A spec entry with `resource` binds its
+label/span to that resource's `file_offset` and `size`, including revision
+overrides. This detects profile drift without copying asset contents into Kit.
+
 Playtest uses MAME and a separate launch image with one guarded stage operand;
 the saved build is unchanged. The guarded operand is the normal game-start
 instruction at CPU $C23D, not the DESIGN/editor initializer at $E14A. Optional
