@@ -106,6 +106,19 @@ class SourceRefreshTests(unittest.TestCase):
         self.assertEqual(json.loads((self.original / content.DOCUMENT).read_text()), {"value": 1})
         source_snapshot.verify(self.snapshot)
 
+    def test_source_directory_migration_preserves_saved_resource_edit(self):
+        (self.snapshot / content.DOCUMENT).write_text('{"value": 2}')
+        other_folder = "src" if self.source_folder == "generated" else "generated"
+        destination = self.source / other_folder / "main.asm"
+        destination.parent.mkdir(exist_ok=True)
+        self.asm.rename(destination)
+        self.assertEqual(content.refresh_source(self.source, self.project, self.original), [content.DOCUMENT])
+        self.assertEqual((self.snapshot / other_folder / "main.asm").read_text(), "; first annotation\n")
+        self.assertFalse((self.snapshot / self.asm_relative).exists())
+        self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
+        self.assertEqual(json.loads((self.original / content.DOCUMENT).read_text()), {"value": 1})
+        source_snapshot.verify(self.snapshot)
+
     def test_new_metatiles_preserve_existing_edit_and_extend_the_original_baseline(self):
         old = {"game": "synthetic", "resources": [{"id": "graphics", "value": 1}]}
         edited = {"game": "synthetic", "resources": [{"id": "graphics", "value": 2}]}
