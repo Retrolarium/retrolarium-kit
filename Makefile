@@ -20,6 +20,7 @@ lint:
 	$(PYTHON) $(CORE)/stop_words.py check .
 	$(PYTHON) $(CORE)/name_guard.py check .
 	$(PYTHON) $(CORE)/name_guard.py tables .
+	$(PYTHON) tools/check_test_packages.py
 
 # Every tracked file through its language's formatter (retrolarium_core.formatting).
 format:
