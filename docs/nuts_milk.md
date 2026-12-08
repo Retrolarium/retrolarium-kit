@@ -115,3 +115,14 @@ when every old resource baseline matches the new source. A source change under
 an existing edited resource still blocks migration. Audio display names follow
 [the call-site audit](nuts_milk_audio.md); codec IDs and saved labels stay
 stable.
+
+## Compatibility facts and private data
+
+The codec and MAME bridge contain addresses, lengths, slot types, counters and
+labels needed to interpret the game's formats. These are integration facts, not
+copied graphics, audio streams, level tables or game text. Artwork, native
+preview tables and editable resource contents are extracted from the owner's ROM
+into a private project. The launch-site guard compares with that verified
+private ROM at runtime; no instruction sequence or short-range digest is stored
+in this adapter. Keep private ROMs, extracted documents and GUI reports out of
+Git.

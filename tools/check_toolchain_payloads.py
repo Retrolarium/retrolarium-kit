@@ -4,7 +4,8 @@ The payloads (core/toolchains/payloads, built by tools/build_toolchains.ps1
 or tools/build_toolchains.sh) are not tracked, but a wheel must carry them:
 without them the bundled builds fail at first use. This checks every file
 core/toolchains/manifest.json pins, by size and SHA-256, and fails with the
-command that builds them. Run it before `python -m build` or `uv build`.
+command that builds them. Select --host for a host-specific package;
+run tools/package_kit.py to keep other hosts out of its wheel.
 
     python tools/check_toolchain_payloads.py
 """

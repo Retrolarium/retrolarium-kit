@@ -2,20 +2,44 @@
 
 ## Unreleased
 
+- Add local Nuts & Milk Japan maintained-source builds and typed editors for
+  levels, object slots, CHR, metatiles, palettes, screens, motion and audio.
+  `audio render-nuts-milk-wav` synthesizes current scores and noise effects;
+  MAME stage Playtest uses a separate launch image. Catalog publication and
+  permanent GUI baseline qualification remain separate gates.
+
+- Recover interrupted source snapshot swaps without replacing saved edits,
+  retain earlier backups and detect source-file deletions. Check fresh linker
+  symbols against the resource placement contract before merging document edits.
+
+- Include Nuts & Milk in ordinary CI discovery and guard nested test packages.
+  Report invalid source metadata and truncated stage records consistently.
+
+- Declare pinned macOS x64 and Windows x86 assemblers alongside Windows/Linux
+  x64. Package host-specific wheels and reproduce Windows x86 ASL source from
+  the upstream archive and checked-in patch. Private four-platform RC acceptance
+  does not replace public dependency redistribution reviews.
+
 - Store verified repository records outside game projects, bound to canonical
   paths and the current pinned catalog. Ignore project-supplied trust markers;
   migrate older/moved projects by comparing their scripts with the pinned
   archive. Preserve explicit consent and development overrides.
+
 - Check executable imports and bytecode, bound repository downloads, and leave
   user Git checkouts unmarked. Pin the source of the Core dependency.
+
 - Add original synthetic SMB fixtures for public tests, keeping full ROM-based
   integration corpora local and outside Git/releases.
+
 - Support source-built Alien Soldier resources and improve Flicky palettes,
   sound, source upgrades and playtests. Keep repository status checks passive.
+
 - Harden resource writes, build/cache handling and movie playback. Run shared
   portable Python tests and document installation and recognized ROM hashes.
-- The public binary release target is Windows Studio. Linux payloads remain
-  development builds pending a separate distribution review.
+
+- The private RC targets Windows x64, Windows x86 XP/Win7, Linux x64 and macOS
+  x64. Public Linux static-runtime and Windows x86 CRT redistribution reviews
+  remain pending; no new public binary release is declared here.
 
 ## 0.5.0
 

@@ -20,11 +20,14 @@ access and no fallback to an uncontrolled `PATH` executable.
 The release is deliberately smaller than the full set of toolchains the game
 disassemblies have used over time:
 
-| Suite       | Component    | Identity                 | Windows x86-64 | Linux x86-64 | macOS x86-64 |
-| ----------- | ------------ | ------------------------ | -------------: | -----------: | -----------: |
-| `nes`       | ca65 + ld65  | cc65 2.19, Git `0fca835` |       complete |     complete |  development |
-| `megadrive` | Flamewing AS | 1.42 Beta, build 212     |       complete |     complete |  development |
-| `megadrive` | p2bin        | Clownacy `e26d8aa8...`   |       complete |     complete |  development |
+| Suite       | Component    | Identity                 | Windows x64 | Windows x86 | Linux x64 | macOS x64 |
+| ----------- | ------------ | ------------------------ | ----------- | ----------- | --------- | --------- |
+| `nes`       | ca65 + ld65  | cc65 2.19, Git `0fca835` | pinned      | pinned      | pinned    | pinned    |
+| `megadrive` | Flamewing AS | 1.42 Beta, build 212     | pinned      | pinned      | pinned    | pinned    |
+| `megadrive` | p2bin        | Clownacy `e26d8aa8...`   | pinned      | pinned      | pinned    | pinned    |
+
+These columns describe the manifest's binary identities, not public release
+approval. Target runtime and redistribution gates are separate.
 
 This covers Castle Excellent, Castlequest, Doraemon, Pac-Man, SMB1 and Solomon's
 Key on NES, plus the Flicky and Alien Soldier AS/p2bin build contract. It also

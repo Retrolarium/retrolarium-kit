@@ -1139,7 +1139,20 @@ def studio_nuts_milk_stage_playtest_plan(
     operand = 0x024E
     if len(image) != 24592 or image[:4] != b"NES\x1a":
         raise StudioProjectError("Nuts & Milk build is not the expected 24,592-byte iNES image")
-    if image[operand - 1 : operand + 3] != bytes((0xA9, 0x01, 0xA6, 0xA7)):
+    # Compare against the owner's exact original image at runtime. Neither
+    # instruction bytes nor a short-range digest belong in the public adapter.
+    from retrolarium_kit.core import source_snapshot
+    from retrolarium_kit.core.game_profiles import load_game_profile, recognize_revision
+    from retrolarium_kit.games.nuts_milk import content as nuts_content
+
+    snapshot = Path(inspection["project_root"]) / nuts_content.SOURCE_DIRECTORY
+    try:
+        source_snapshot.verify(snapshot)
+        original_rom = nuts_content.original(Path(inspection["project_root"])).read_bytes()
+        recognize_revision(original_rom, [load_game_profile(snapshot / "config/game_profile.json")])
+    except (OSError, ValueError) as exc:
+        raise StudioProjectError(f"Cannot verify the original playtest ROM: {exc}") from exc
+    if image[operand - 1 : operand - 1 + 32] != original_rom[operand - 1 : operand - 1 + 32]:
         raise StudioProjectError("The guarded native game-start stage operand at file 0x024E has changed")
     original_byte = image[operand]
     image[operand] = stage
