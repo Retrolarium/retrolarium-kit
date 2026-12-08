@@ -37,9 +37,10 @@ Core's native `rlcore` is also needed for Mega Drive compression; build it with
 Core's CMake instructions and set `RETROLARIUM_CORE` to that executable. An
 ordinary `pip install .` pins the Core source by a Git commit in
 `pyproject.toml`; it does not resolve an unqualified Core name from PyPI.
-Assembler payloads are not tracked. Build and verify them before making a wheel,
-as described in [toolchains.md](docs/toolchains.md). An editable install alone
-does not manufacture those payloads.
+Assembler hosts include Windows x64, Windows x86 (XP/Win7), Linux x64 and macOS
+x64. Assembler payloads are not tracked. Build and verify them before making a
+wheel, as described in [toolchains.md](docs/toolchains.md). An editable install
+alone does not manufacture those payloads.
 
 ## Layout
 
@@ -52,7 +53,7 @@ src/retrolarium_kit/
   platform/   console codecs: nes/ (the resource bundle, CHR, palettes,
               nametables, text, PPU packets, metatiles, APU effects) and fds/
   games/      a package per game: smb, pacman, castle_excellent, solomon, flicky,
-              doraemon, alien_soldier; catalog.py dispatches operations and
+              doraemon, alien_soldier, nuts_milk; catalog.py dispatches operations and
               nes_codecs.py registers their NES codecs with the platform
   studio/     the .rlj project (project.py), create.py, playtest.py, demo.py,
               audio.py, repository.py and the MAME Lua scripts (runtime/)

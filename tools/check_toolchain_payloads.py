@@ -11,6 +11,7 @@ command that builds them. Run it before `python -m build` or `uv build`.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -19,13 +20,26 @@ import sys
 TOOLCHAINS = Path(__file__).resolve().parents[1] / "src" / "retrolarium_kit" / "core" / "toolchains"
 
 
-def problems(toolchains: Path = TOOLCHAINS) -> list[str]:
+def problems(toolchains: Path = TOOLCHAINS, hosts: list[str] | None = None) -> list[str]:
     """Every payload file the manifest pins that is missing or differs."""
     manifest = json.loads((toolchains / "manifest.json").read_text(encoding="utf-8"))
+    available = set(manifest["distribution"])
+    selected = set(hosts) if hosts else available
+    unknown = selected - available
+    if unknown:
+        return ["unknown toolchain hosts: " + ", ".join(sorted(unknown))]
     found = []
     for component_id, component in manifest["components"].items():
-        for host, entry in component["hosts"].items():
-            for record in entry["files"]:
+        for host in sorted(selected):
+            entry = component["hosts"].get(host)
+            if entry is None:
+                found.append(f"{component_id} ({host}): host is not declared")
+                continue
+            records = list(entry["files"])
+            source = component.get("corresponding_sources", {}).get(host)
+            if source:
+                records.append(source)
+            for record in records:
                 path = toolchains / record["package_path"]
                 if not path.is_file():
                     found.append(f"{component_id} ({host}): {record['package_path']} is missing")
@@ -37,18 +51,25 @@ def problems(toolchains: Path = TOOLCHAINS) -> list[str]:
 
 
 def main() -> int:
-    found = problems()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--host", action="append", help="check only this host (repeatable); default: all declared hosts"
+    )
+    args = parser.parse_args()
+    found = problems(hosts=args.host)
     for line in found:
         print(line, file=sys.stderr)
     if found:
         print(
             "error: the toolchain payloads are incomplete; build them with tools/build_toolchains.sh "
             "(or tools/build_toolchains.ps1 on Windows), plus tools/build_toolchains_macos.py "
-            "and tools/toolchains/register_macos.py for macOS, before packaging the kit",
+            "and tools/toolchains/register_macos.py for macOS; Windows x86 uses "
+            "tools/build_toolchains_windows_x86.py and tools/toolchains/register_windows_x86.py. "
+            "Build only the hosts selected for the package",
             file=sys.stderr,
         )
         return 1
-    print(f"OK: every payload in {TOOLCHAINS / 'payloads'} matches the manifest")
+    print("OK: selected payloads and corresponding sources match the manifest")
     return 0
 
 

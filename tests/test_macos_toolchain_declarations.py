@@ -1,6 +1,8 @@
 """ROM-free positive checks of macOS build-suite declarations and regeneration."""
 
+import contextlib
 import copy
+import io
 import importlib.util
 import json
 from pathlib import Path
@@ -54,6 +56,7 @@ class MacosBuildWrapperTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "mac, payloads"
             with (
+                contextlib.redirect_stdout(io.StringIO()),
                 mock.patch("sys.argv", ["build", "--out", str(output), "--jobs", "2"]),
                 mock.patch.object(
                     wrapper.subprocess, "check_output", return_value=json.dumps([{"Id": image}])

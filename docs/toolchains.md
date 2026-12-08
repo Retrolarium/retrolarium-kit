@@ -2,12 +2,14 @@
 
 ## Decision
 
-The current public binary distribution is the Windows Studio package only. Linux
-and macOS payloads and wheels are development builds and are not part of that
-release. The current Linux recipe links glibc statically; publishing a Linux
-wheel requires a separate distribution review, complete LGPL notices and
-corresponding source/relinking material, or a reviewed alternative linkage. Do
-not infer Linux release readiness from passing development tests.
+The current private release-candidate matrix is Windows x64, Windows x86 for
+XP/Win7, Linux x64 and macOS x64. Runtime acceptance and permission to publish
+binary dependencies are separate gates. The Linux assembler recipe links glibc
+statically; its public distribution still needs a linkage/licensing review and
+the corresponding notices and source/relinking material, or a reviewed
+alternative linkage. Windows x86's Microsoft CRT entitlement review is also
+pending below. Passing private development tests does not establish public
+release readiness.
 
 `retrolarium-kit` owns the compiler identities required by its generated and
 authoring projects. A normal wheel installation carries the payload bytes; first
@@ -79,12 +81,32 @@ The payloads are not tracked. A wheel must carry them, so run
 `uv build`: it fails, naming every missing or changed file and the script that
 builds them, when the payloads are incomplete.
 
-## macOS development payloads
+## Host-specific wheels
+
+Select the package host explicitly. Other hosts need not be built or installed:
+
+```sh
+python tools/check_toolchain_payloads.py --host linux-x86_64
+python tools/package_kit.py --host linux-x86_64 --out build/wheels
+```
+
+The packaging environment needs setuptools and wheel. Supported host values are
+`windows-x86_64`, `windows-x86`, `linux-x86_64` and `macos-x86_64`. Each wheel
+carries only that host's manifest entries, executables and corresponding
+sources; its platform tag prevents installation on a different host. The
+original source checkout and complete four-host manifest are unchanged. Direct
+`python -m build` collects every materialized payload and is unsuitable for
+distributing these host-specific packages. With no `--host`, the payload checker
+still audits all declared hosts. Package identity checks do not replace runtime
+or licensing acceptance on the target operating system.
+
+## macOS x86-64 payloads
 
 The separate `tools/toolchains/build-macos.sh` recipe builds the same pinned
 sources for **macOS x86-64, deployment target 10.13**, using the existing local
-Longreach `qt5-macos-amd64-llvm21` SDK. It does not download or build that SDK.
-The manifest records its immutable image ID and source commits under
+[Longreach Qt](https://github.com/OpenKaryon/longreach-qt)
+`qt5-macos-amd64-llvm21` SDK. It does not download or build that SDK. The
+manifest records its immutable image ID and source commits under
 `host_build_environments.macos-x86_64`. Apple Silicon and earlier macOS versions
 have not been accepted by this gate.
 
@@ -120,6 +142,15 @@ binaries and local build records remain ignored by Git.
   archive the binaries are built from (`corresponding_sources` in the manifest),
   the message catalogs and the GPL text.
 - p2bin is the ISC-licensed Clownacy fork.
+- Windows x86 AS uses the separately pinned `asl-xp-local.tar.gz` corresponding
+  source, including `COPYING` and `asl-x86-crt.patch`. Other hosts retain the
+  unmodified upstream archive.
+- Windows x86 also carries Microsoft's `msvcr100.dll`, supplied by the builder
+  from a licensed VC100 distribution. It is not covered by the assembler's GPL,
+  zlib or ISC licenses. Its redistribution terms and the distributor's
+  entitlement must be recorded before public binary publication. Local file
+  possession and a matching SHA-256 establish identity, not redistribution
+  permission. This review remains pending; private RC acceptance is separate.
 
 The authoritative machine-readable record is
 `src/retrolarium_kit/core/toolchains/manifest.json`: package paths, installed
@@ -191,6 +222,19 @@ The CRT is the licensed Microsoft VC100 x86 build whose SHA-256 is
 `1221a09484964a6f38af5e34ee292b9afefccb3dc6e55435fd3aaf7c235d9067`. It is
 supplied explicitly, copied beside each component, and pinned in the manifest.
 Payload executables and DLLs remain ignored build output.
+
+To reconstruct the x86 ASL corresponding source without a private workspace:
+
+```sh
+python tools/toolchains/prepare_asl_x86_sources.py --check --out build/asl-x86-sources.tar.gz
+```
+
+This applies the checked-in patch to the pinned upstream archive and verifies
+every resulting file against the existing Windows x86 archive. Output uses
+deterministic tar/gzip metadata; two runs produce the same SHA-256. Historical
+archive timestamps are not reproduced, so its whole-file hash differs from the
+older manifest pin. Updating that pin requires a separate deliberate
+registration; the recipe does not change it or any assembler binary.
 
 The x86 ASL source archive includes `tools/toolchains/asl-x86-crt.patch`: its
 checked `strcpy` implementation and all callers are renamed together to avoid a

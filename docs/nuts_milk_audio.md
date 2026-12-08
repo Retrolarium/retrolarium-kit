@@ -3,7 +3,8 @@
 These display names follow the native call sites, checked against the local
 Japan disassembly. Original codec IDs and labels stay stable, so naming changes
 do not invalidate saved scores. Audible resemblance alone is not used as proof.
-The codes M01–M08 and S01–S13 match the local user listening sheet.
+The codes M01–M08 and S01–S13 identify the extracted catalog entries below. The
+table is self-contained; no private listening sheet is required.
 
 | Code | Entry           | Display name                 | Native evidence / shared use                                                                                                         |
 | ---- | --------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
