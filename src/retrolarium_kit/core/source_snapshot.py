@@ -50,8 +50,10 @@ def sha256_file(path: Path) -> str:
 
 
 def _safe(name: str) -> PurePosixPath:
+    if not isinstance(name, str) or not name or name == ".":
+        raise SnapshotError("source path must be a nonempty relative file name")
     portable = PurePosixPath(name)
-    if portable.is_absolute() or PureWindowsPath(name).is_absolute() or "\\" in name or ".." in portable.parts:
+    if portable.is_absolute() or bool(PureWindowsPath(name).drive) or "\\" in name or ".." in portable.parts:
         raise SnapshotError(f"unsafe source path: {name}")
     return portable
 
@@ -186,6 +188,7 @@ def create(
     `export(snapshot)` write the documents. Returns the files recorded."""
     source_root, destination = source_root.resolve(), destination.resolve()
     require_new_snapshot(destination)
+    _safe(rom_name)
     names = tracked_files(source_root, folders)
     destination.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".snapshot-", dir=destination.parent))
@@ -219,8 +222,18 @@ def load_record(snapshot: Path) -> dict:
         record = json.loads((snapshot / RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise SnapshotError(f"cannot read the snapshot record: {exc}") from exc
-    if record.get("schema") != SCHEMA or record.get("schema_version") != 1 or not isinstance(record.get("files"), dict):
+    if (
+        not isinstance(record, dict)
+        or record.get("schema") != SCHEMA
+        or record.get("schema_version") != 1
+        or not isinstance(record.get("files"), dict)
+    ):
         raise SnapshotError("the snapshot record is not a retrolarium.source-snapshot v1")
+    _safe(record.get("rom"))
+    if record["rom"] not in record["files"] or not isinstance(record.get("revision"), str):
+        raise SnapshotError("the snapshot record has no recorded ROM or revision")
+    for name in record["files"]:
+        _safe(name)
     return record
 
 

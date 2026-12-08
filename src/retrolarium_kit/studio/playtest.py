@@ -1150,9 +1150,18 @@ def studio_nuts_milk_stage_playtest_plan(
         from retrolarium_kit.games.nuts_milk.levels import decode_record
 
         position_offset = 13840
-        for _ in range(stage - 1):
-            position_offset += image[position_offset]
-        record = decode_record(bytes(image[position_offset : position_offset + image[position_offset]]), stage)
+        try:
+            for number in range(1, stage + 1):
+                if position_offset >= len(image):
+                    raise ValueError(f"stage {number} record is outside the ROM")
+                size = image[position_offset]
+                if size < 14 or position_offset + size > len(image):
+                    raise ValueError(f"stage {number} record is truncated")
+                record = decode_record(bytes(image[position_offset : position_offset + size]), number)
+                if number != stage:
+                    position_offset += size
+        except ValueError as exc:
+            raise StudioProjectError(f"Cannot select the player cell: {exc}") from exc
         if any(m["slot"] != 0 and m["cell"] == cell for m in record["markers"]):
             raise StudioProjectError("playtest start overlaps another stage object")
         position_offset += 1  # fixed header slot 0, the player

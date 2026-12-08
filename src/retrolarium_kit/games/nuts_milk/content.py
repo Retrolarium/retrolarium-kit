@@ -73,6 +73,10 @@ def _merge_added_metatiles(mine: Path, original: Path, fresh: Path) -> bytes | N
     old, new, edited = (json.loads(p.read_text(encoding="utf-8")) for p in (original, fresh, mine))
     if any(not isinstance(d, dict) or not isinstance(d.get("resources"), list) for d in (old, new, edited)):
         return None
+    if any(
+        not isinstance(r, dict) or not isinstance(r.get("id"), str) for d in (old, new, edited) for r in d["resources"]
+    ):
+        raise NutsMilkContentError("resource baseline contains an invalid resource record")
     tables = [{r["id"]: r for r in d["resources"]} for d in (old, new, edited)]
     before, after, current = tables
     if set(after) - set(before) != {"terrain-metatiles"} or set(current) != set(before):
@@ -102,7 +106,16 @@ def import_source(source_root: Path, rom: Path, project_root: Path, revision: st
             export=lambda snapshot: _export(snapshot)(),
         )
         return documents()
-    except (source_snapshot.SnapshotError, assets.AssetsError, AuthoringError, OSError, ValueError) as exc:
+    except (
+        source_snapshot.SnapshotError,
+        assets.AssetsError,
+        AuthoringError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+    ) as exc:
         raise NutsMilkContentError(str(exc)) from exc
 
 
@@ -152,7 +165,16 @@ def refresh_source(source_root: Path, project_root: Path, original: Path) -> lis
         return source_snapshot.refresh(
             snapshot, original, documents(), remake, _validate_snapshot, merge_document=_merge_added_metatiles
         )
-    except (source_snapshot.SnapshotError, assets.AssetsError, AuthoringError, OSError, ValueError) as exc:
+    except (
+        source_snapshot.SnapshotError,
+        assets.AssetsError,
+        AuthoringError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+    ) as exc:
         raise NutsMilkContentError(str(exc)) from exc
 
 
@@ -204,7 +226,15 @@ def _validate_snapshot(snapshot: Path) -> dict[str, str]:
 def validate(project_root: Path) -> dict[str, str]:
     try:
         return _validate_snapshot(Path(project_root) / SOURCE_DIRECTORY)
-    except (source_snapshot.SnapshotError, AuthoringError, OSError, ValueError) as exc:
+    except (
+        source_snapshot.SnapshotError,
+        AuthoringError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+    ) as exc:
         raise NutsMilkContentError(str(exc)) from exc
 
 
