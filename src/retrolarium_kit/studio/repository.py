@@ -47,7 +47,7 @@ from importlib import resources
 
 from retrolarium_kit.core.authoring import AuthoringError
 from retrolarium_kit.core.errors import BUILD_TIMEOUT, KitError
-from retrolarium_kit.core import repository_trust
+from retrolarium_kit.core import repository_trust, source_snapshot
 from retrolarium_kit.core.self_command import child_environment
 from retrolarium_kit.studio.source_games import SourceGame, source_game
 
@@ -944,6 +944,7 @@ def _prepare_source(
     documents = game.documents()
     created = []
     try:
+        source_snapshot.recover(snapshot)
         # A snapshot moves to the current source once its originals are kept;
         # one that lacks a document a newer kit edits gets it either way.
         if snapshot.is_dir() and (
@@ -954,7 +955,7 @@ def _prepare_source(
         if not snapshot.is_dir():
             game.create(descriptor.root, rom, workspace, revision.id, revision.rom)
             created = [f"{WORKSPACE_DIRECTORY}/{revision.id}/{snapshot.name}/{document}" for document in documents]
-    except game.errors as exc:
+    except (source_snapshot.SnapshotError, *game.errors) as exc:
         raise GameRepositoryError(str(exc)) from exc
     for document in documents:
         pristine = original / document

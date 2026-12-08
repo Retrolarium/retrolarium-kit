@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from retrolarium_kit.core import source_snapshot
 from retrolarium_kit.games.nuts_milk import content
+from retrolarium_kit.studio import repository, source_games
 
 
 class SourceRefreshTests(unittest.TestCase):
@@ -104,6 +105,53 @@ class SourceRefreshTests(unittest.TestCase):
         self.assertEqual((self.snapshot / self.asm_relative).read_text(), "; reviewed annotation\n")
         self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
         self.assertEqual(json.loads((self.original / content.DOCUMENT).read_text()), {"value": 1})
+        source_snapshot.verify(self.snapshot)
+
+    def test_prepare_recovers_edits_after_both_swap_and_rollback_fail(self):
+        workspace = self.source / ".retrolarium/jp"
+        workspace.parent.mkdir()
+        self.project.rename(workspace)
+        self.project = workspace
+        self.snapshot = workspace / content.SOURCE_DIRECTORY
+        (self.snapshot / content.DOCUMENT).write_text('{"value": 2}')
+        self.asm.write_text("; source update A\n")
+        move = source_snapshot.rename
+        calls = []
+
+        def fail_swap_and_rollback(source, target):
+            calls.append((source, target))
+            if len(calls) in (3, 4):
+                raise PermissionError("synthetic unavailable file")
+            move(source, target)
+
+        with patch.object(source_snapshot, "rename", side_effect=fail_swap_and_rollback):
+            with self.assertRaises((content.NutsMilkContentError, OSError)):
+                content.refresh_source(self.source, self.project, self.original)
+        backup = self.snapshot.with_name(self.snapshot.name + ".before-refresh")
+        self.assertFalse(self.snapshot.exists())
+        self.assertEqual(json.loads((backup / content.DOCUMENT).read_text()), {"value": 2})
+        revision = repository.Revision("jp", "Synthetic Japan", "synthetic.nes", "0" * 64)
+        descriptor = repository.GameDescriptor(
+            self.source / "synthetic.rlj",
+            self.source,
+            "synthetic",
+            "Synthetic",
+            "nes",
+            content.PROFILE,
+            (revision,),
+            None,
+            {},
+            "source",
+        )
+        created = repository._prepare_source(
+            descriptor, revision, self.rom, self.original, source_games.source_game(content.PROFILE)
+        )
+        self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
+        self.assertEqual(created, [])
+        self.asm.write_text("; source update B\n")
+        content.refresh_source(self.source, self.project, self.original)
+        self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
+        self.assertEqual(json.loads((backup / content.DOCUMENT).read_text()), {"value": 2})
         source_snapshot.verify(self.snapshot)
 
     def test_source_directory_migration_preserves_saved_resource_edit(self):

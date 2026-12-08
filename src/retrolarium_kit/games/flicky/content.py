@@ -21,6 +21,7 @@ import tempfile
 import time
 
 from retrolarium_core.megadrive import stamp_cartridge_checksum
+from retrolarium_kit.core import source_snapshot
 from retrolarium_kit.core.build_toolchains import BuildToolchainError, materialize_build_toolchain
 from retrolarium_kit.core.errors import KitError
 from retrolarium_kit.core.repository_trust import authorize_scripts
@@ -228,8 +229,10 @@ def import_flicky_source(source_root: Path, canonical_rom: Path, project_root: P
     _canonical_rom(canonical_rom)
     files = _tracked_files(source_root)
     destination = project_root / SOURCE_DIRECTORY
-    if destination.exists():
-        raise FlickyContentError(f"Flicky snapshot already exists: {destination}")
+    try:
+        source_snapshot.require_new_snapshot(destination)
+    except source_snapshot.SnapshotError as exc:
+        raise FlickyContentError(str(exc)) from exc
     project_root.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".flicky-import-", dir=project_root))
     try:
@@ -359,15 +362,10 @@ def refresh_flicky_source(source_root: Path, project_root: Path, original: Path)
             validate_workspace(fresh)
         except FlickyWorkspaceError as exc:
             raise FlickyContentError(f"the edits do not fit the game's current source: {exc}") from exc
-        backup = project_root / f"{SOURCE_DIRECTORY}.before-refresh"
-        if backup.exists():
-            shutil.rmtree(backup)
-        _rename(snapshot, backup)
         try:
-            _rename(fresh, snapshot)
-        except OSError:
-            _rename(backup, snapshot)
-            raise
+            source_snapshot.replace(snapshot, fresh, move=_rename)
+        except (source_snapshot.SnapshotError, OSError) as exc:
+            raise FlickyContentError(str(exc)) from exc
         for relative, data in baselines.items():
             (original / relative).parent.mkdir(parents=True, exist_ok=True)
             (original / relative).write_bytes(data)

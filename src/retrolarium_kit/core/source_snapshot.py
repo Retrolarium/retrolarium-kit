@@ -28,6 +28,7 @@ import subprocess
 import tempfile
 import time
 from typing import Callable, Iterable
+import uuid
 
 from retrolarium_kit.core.errors import KitError
 
@@ -113,6 +114,61 @@ def rename(source: Path, target: Path) -> None:
             time.sleep(0.25)
 
 
+def backup_path(snapshot: Path) -> Path:
+    return snapshot.with_name(snapshot.name + ".before-refresh")
+
+
+def require_new_snapshot(snapshot: Path) -> None:
+    """Never create a clean project over an interrupted refresh's only copy."""
+    if snapshot.exists() or snapshot.is_symlink():
+        raise SnapshotError(f"the snapshot already exists: {snapshot}")
+    backup = backup_path(snapshot)
+    if backup.exists() or backup.is_symlink():
+        raise SnapshotError(f"saved edits remain in {backup}; run studio prepare to restore them first")
+
+
+def recover(snapshot: Path) -> bool:
+    """Restore an interrupted swap before the caller validates or refreshes it."""
+    if snapshot.exists() or snapshot.is_symlink():
+        return False
+    backup = backup_path(snapshot)
+    if not backup.exists() and not backup.is_symlink():
+        return False
+    if backup.is_symlink() or not backup.is_dir():
+        raise SnapshotError(f"the saved snapshot is not a directory: {backup}")
+    try:
+        rename(backup, snapshot)
+    except OSError as exc:
+        raise SnapshotError(
+            f"cannot restore the snapshot; saved edits remain in {backup}; "
+            "close programs holding its files and retry studio prepare"
+        ) from exc
+    return True
+
+
+def replace(snapshot: Path, fresh: Path, move: Callable[[Path, Path], None] | None = None) -> None:
+    """Swap a checked snapshot, retaining every earlier backup and failed swap."""
+    move = move or rename
+    backup = backup_path(snapshot)
+    if backup.exists() or backup.is_symlink():
+        if backup.is_symlink() or not backup.is_dir():
+            raise SnapshotError(f"the saved snapshot is not a directory: {backup}")
+        archived = backup.with_name(backup.name + "-" + uuid.uuid4().hex)
+        move(backup, archived)
+    move(snapshot, backup)
+    try:
+        move(fresh, snapshot)
+    except OSError:
+        try:
+            move(backup, snapshot)
+        except OSError as exc:
+            raise SnapshotError(
+                f"snapshot refresh and rollback failed; saved edits remain in {backup}; "
+                "close programs holding its files and retry studio prepare"
+            ) from exc
+        raise
+
+
 def create(
     source_root: Path,
     rom: Path,
@@ -129,8 +185,7 @@ def create(
     build's data out of it (returning the files it wrote) and
     `export(snapshot)` write the documents. Returns the files recorded."""
     source_root, destination = source_root.resolve(), destination.resolve()
-    if destination.exists():
-        raise SnapshotError(f"the snapshot already exists: {destination}")
+    require_new_snapshot(destination)
     names = tracked_files(source_root, folders)
     destination.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".snapshot-", dir=destination.parent))
@@ -231,15 +286,7 @@ def refresh(
                 + "); the project keeps its older source"
             )
         check(fresh)
-        backup = snapshot.with_name(snapshot.name + ".before-refresh")
-        if backup.exists():
-            shutil.rmtree(backup)
-        rename(snapshot, backup)
-        try:
-            rename(fresh, snapshot)
-        except OSError:
-            rename(backup, snapshot)
-            raise
+        replace(snapshot, fresh)
         for relative, data in baselines.items():
             (original / relative).parent.mkdir(parents=True, exist_ok=True)
             (original / relative).write_bytes(data)
