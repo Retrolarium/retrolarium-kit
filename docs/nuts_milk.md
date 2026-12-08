@@ -126,3 +126,19 @@ into a private project. The launch-site guard compares with that verified
 private ROM at runtime; no instruction sequence or short-range digest is stored
 in this adapter. Keep private ROMs, extracted documents and GUI reports out of
 Git.
+
+## Native layout contract
+
+Source builds compare fresh ld65 symbols with `config/profile_tables.json`
+before applying any document changes. Every editable resource storage span must
+be bound, including each `nes.record-table.v1` plane. A contract that covers
+graphics but omits timer, actor-configuration or bonus tables is incomplete and
+the build refuses it. Older source checkouts need the complete eleven-resource
+contract before building with this adapter; refreshing a project alone cannot
+repair missing metadata in its source repository.
+
+A record-table binding names `resource`, zero-based `table`, native `label` and
+`size`. The checker derives the profile span from the record count and field
+count, including column layouts and revision overrides. For example, two
+synthetic two-byte records need a four-byte native span. No original table
+values are stored in the contract.

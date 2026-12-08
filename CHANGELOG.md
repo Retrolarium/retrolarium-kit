@@ -11,6 +11,7 @@
 - Recover interrupted source snapshot swaps without replacing saved edits,
   retain earlier backups and detect source-file deletions. Check fresh linker
   symbols against the resource placement contract before merging document edits.
+  Require coverage of every editable span, including nested record-table planes.
 
 - Include Nuts & Milk in ordinary CI discovery and guard nested test packages.
   Report invalid source metadata and truncated stage records consistently.

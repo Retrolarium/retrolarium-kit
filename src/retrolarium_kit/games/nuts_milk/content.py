@@ -15,6 +15,7 @@ from retrolarium_kit.core.game_profiles import load_game_profile, recognize_revi
 from retrolarium_kit.core.project import _ca65_build
 from retrolarium_kit.games.nuts_milk import music, preview_data
 from retrolarium_kit.platform.nes.resources import build_resources, decode_resources, parse_resource_document
+from retrolarium_kit.platform.nes import profile_tables
 
 PROFILE = "nuts-milk-jp.v1"
 SOURCE_DIRECTORY = "nuts-milk-source"
@@ -258,6 +259,48 @@ def _merge_resource_edits(assembled: bytes, original: bytes, edited: bytes) -> b
     return bytes(merged)
 
 
+def _check_native_layout(snapshot: Path, revision: str, debug: Path) -> None:
+    """Use this assembly's symbols before writing fixed-offset document edits."""
+    try:
+        spec = profile_tables.load_spec(snapshot)
+        if revision not in spec.get("revisions", {}):
+            raise NutsMilkContentError(f"the native layout contract has no revision {revision}")
+        settings = spec["revisions"][revision]
+        entries = spec["engines"][settings["engine"]]
+        profile = json.loads(_profile(snapshot).read_text(encoding="utf-8"))
+        required = set(profile_tables.resource_spans(profile, revision))
+        revision_profile = next(r for r in profile["revisions"] if r["id"] == revision)
+        active = revision_profile.get("resources")
+        if active is None:
+            active = profile.get("resources", [])
+        editable = {r["id"] for r in active if r.get("codec") != "nes.resource-bundle.v1"}
+        if editable - {name for name, _ in required}:
+            raise NutsMilkContentError("native layout contract cannot describe every editable resource")
+        covered = {(entry.get("resource"), entry.get("table")) for entry in entries}
+        if not required or not required <= covered:
+            missing = sorted(
+                f"{name}" + (f" table {index}" if index is not None else "") for name, index in required - covered
+            )
+            raise NutsMilkContentError("native layout contract omits editable spans: " + ", ".join(missing))
+        if "match" in settings:
+            raise NutsMilkContentError("native layout contract must use this revision's own build symbols")
+        settings["dbg"] = debug.relative_to(snapshot).as_posix()
+        problems = profile_tables.check(snapshot, spec, {revision})
+        if problems:
+            raise NutsMilkContentError("native resource layout changed: " + "; ".join(problems))
+    except (
+        profile_tables.ProfileTablesError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        AttributeError,
+        StopIteration,
+    ) as exc:
+        raise NutsMilkContentError(f"cannot verify the fixed native resource layout: {exc}") from exc
+
+
 def build(project_root: Path, **_: object) -> dict[str, object]:
     project = Path(project_root)
     snapshot = project / SOURCE_DIRECTORY
@@ -275,11 +318,13 @@ def build(project_root: Path, **_: object) -> dict[str, object]:
                 "linker_config": "config/linker/nrom128.cfg" if modern else "linker.cfg",
                 "object": "build/main.o",
                 "map": "build/main.map",
+                "debug": "build/source-base.dbg",
             },
             assembly_root,
             base,
             suite,
         )
+        _check_native_layout(snapshot, record["revision"], assembly_root / "build/source-base.dbg")
         output = project / OUTPUT
         assembled = base.read_bytes()
         payload = (snapshot / ROM_NAME).read_bytes()

@@ -209,6 +209,11 @@ def _ca65_build(
     linker, linker_relative = _project_relative_path(project_directory, operation.get("linker_config"), "linker config")
     object_file, object_relative = _project_relative_path(project_directory, operation.get("object"), "object output")
     map_file, map_relative = _project_relative_path(project_directory, operation.get("map"), "map output")
+    debug_relative = None
+    if operation.get("debug") is not None:
+        debug_file, debug_relative = _project_relative_path(project_directory, operation["debug"], "debug output")
+        debug_file.parent.mkdir(parents=True, exist_ok=True)
+        debug_file.unlink(missing_ok=True)
     if not source.is_file() or not linker.is_file():
         raise ProjectError("ca65 recipe input is missing")
     object_file.parent.mkdir(parents=True, exist_ok=True)
@@ -228,6 +233,7 @@ def _ca65_build(
             linker_relative,
             "-m",
             map_relative,
+            *(["--dbgfile", debug_relative] if debug_relative is not None else []),
             "-o",
             output.relative_to(project_directory).as_posix(),
             object_relative,

@@ -22,6 +22,8 @@ every revision built from the same source.
 An entry may also name `resource`: its span is then compared directly with
 that resource's file_offset/size parameters, including revision overrides.
 This covers fixed-span codecs such as CHR without inventing byte-tables data.
+For nes.record-table.v1, `table` selects the zero-based storage table; its size
+is the record count times the number of byte fields in that table.
 
 Each revision says which debug file to read and how offsets count: "image"
 from the start of the output file, or "payload" from the start of the
@@ -37,6 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from retrolarium_kit.core.errors import KitError
+from retrolarium_kit.platform.nes import records
 
 IMMEDIATE = re.compile(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*:\s*)?(?:LD[AXY]|CMP|CP[XY]|ORA|AND|ADC|SBC|EOR)\s+#", re.I)
 CODEC = "nes.byte-tables.v1"
@@ -223,7 +226,38 @@ def listing(game_root: Path, spec: dict, which: str) -> list[str]:
     return [f"{index} {text}" for index, (_, _, text) in enumerate(debug.immediates(label))]
 
 
-def _profile_tables(profile: dict, revision_id: str, names: set[str], bindings: dict[str, str] | None = None) -> dict:
+def resource_spans(profile: dict, revision_id: str) -> dict[tuple[str, int | None], dict[str, int]]:
+    """Storage spans of fixed resources, including every record-table plane."""
+    revision = next((r for r in profile.get("revisions", []) if r["id"] == revision_id), None)
+    if revision is None:
+        raise ProfileTablesError(f"{revision_id} is not a revision of the profile")
+    own = revision.get("resources")
+    result = {}
+    for resource in own if own is not None else profile.get("resources", []):
+        parameters = dict(resource.get("parameters", {}))
+        if own is None:
+            for override in revision.get("resource_overrides") or []:
+                if override.get("id") == resource["id"]:
+                    parameters.update(override.get("parameters", {}))
+        if resource.get("codec") == records.CODEC:
+            shape = records.layout(parameters, resource["id"])
+            for index, table in enumerate(shape["tables"]):
+                result[(resource["id"], index)] = {
+                    "file_offset": table["file_offset"],
+                    "size": shape["records"] * len(table["fields"]),
+                }
+        elif "file_offset" in parameters and "size" in parameters:
+            result[(resource["id"], None)] = {key: parameters[key] for key in ("file_offset", "size")}
+    return result
+
+
+def _profile_tables(
+    profile: dict,
+    revision_id: str,
+    names: set[str],
+    bindings: dict[str, str] | None = None,
+    table_bindings: dict[str, int] | None = None,
+) -> dict:
     """A revision's tables as config/game_profile.json records them: the
     byte-tables resources naming these tables, from the revision's own
     resources or from the shared ones with the revision's override."""
@@ -233,6 +267,8 @@ def _profile_tables(profile: dict, revision_id: str, names: set[str], bindings: 
     own = revision.get("resources")
     recorded = {}
     bindings = bindings or {}
+    table_bindings = table_bindings or {}
+    spans = resource_spans(profile, revision_id) if table_bindings else {}
     for resource in own if own is not None else profile.get("resources", []):
         # A spec entry with `resource` binds a native span directly to that
         # resource's file_offset/size; it need not use the byte-tables codec.
@@ -246,7 +282,17 @@ def _profile_tables(profile: dict, revision_id: str, names: set[str], bindings: 
             for name in bound:
                 if name in recorded:
                     raise ProfileTablesError(f"{revision_id}: resource binding {name} is ambiguous")
-                recorded[name] = {key: parameters.get(key) for key in ("file_offset", "size")}
+                if name in table_bindings:
+                    index = table_bindings[name]
+                    if (
+                        resource.get("codec") != records.CODEC
+                        or type(index) is not int
+                        or (resource["id"], index) not in spans
+                    ):
+                        raise ProfileTablesError(f"{revision_id}: invalid storage table for {name}")
+                    recorded[name] = spans[(resource["id"], index)]
+                else:
+                    recorded[name] = {key: parameters.get(key) for key in ("file_offset", "size")}
         if resource.get("codec") != CODEC:
             continue
         tables = resource.get("parameters", {}).get("tables", {})
@@ -280,7 +326,8 @@ def check(game_root: Path, spec: dict, revisions: set[str] | None = None) -> lis
         entries = spec["engines"][engine]
         names = {entry["name"] for entry in entries}
         bindings = {entry["name"]: entry["resource"] for entry in entries if "resource" in entry}
-        recorded = _profile_tables(profile, revision, names, bindings)
+        table_bindings = {entry["name"]: entry["table"] for entry in entries if "table" in entry}
+        recorded = _profile_tables(profile, revision, names, bindings, table_bindings)
         for name, place in tables.items():
             have = recorded.get(name)
             if have != place:

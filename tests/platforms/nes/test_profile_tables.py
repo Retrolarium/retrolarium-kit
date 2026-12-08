@@ -36,6 +36,35 @@ class ProfileResourceTablesTests(unittest.TestCase):
         with self.assertRaisesRegex(profile_tables.ProfileTablesError, "no tables or resource bindings"):
             profile_tables._profile_tables(profile, "fixture", {"patterns"}, {"patterns": "missing"})
 
+    def test_record_planes_bind_by_index_and_include_every_byte_field(self):
+        profile = {
+            "revisions": [{"id": "fixture", "resource_overrides": [{"id": "settings", "parameters": {"records": 3}}]}],
+            "resources": [
+                {
+                    "id": "settings",
+                    "codec": "nes.record-table.v1",
+                    "parameters": {
+                        "records": 2,
+                        "tables": [
+                            {"file_offset": 32, "fields": [{"name": "x"}, {"name": "y"}]},
+                            {"file_offset": 48, "columns": True, "fields": [{"name": "kind"}]},
+                        ],
+                    },
+                }
+            ],
+        }
+        expected = {"position": {"file_offset": 32, "size": 6}, "kind": {"file_offset": 48, "size": 3}}
+        self.assertEqual(
+            expected,
+            profile_tables._profile_tables(
+                profile,
+                "fixture",
+                set(expected),
+                {"position": "settings", "kind": "settings"},
+                {"position": 0, "kind": 1},
+            ),
+        )
+
     def test_tables_can_span_resources_with_revision_overrides(self) -> None:
         profile = {
             "revisions": [
