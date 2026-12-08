@@ -98,6 +98,28 @@ class SourceRefreshTests(unittest.TestCase):
         self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
         self.assertIn(content.preview_data.RELATIVE_PATH, source_snapshot.verify(self.snapshot)["files"])
 
+    def test_deleted_source_file_refreshes_without_losing_edits(self):
+        obsolete = self.source / "config/obsolete.json"
+        obsolete.write_text("{}")
+        content.refresh_source(self.source, self.project, self.original)
+        self.assertTrue((self.snapshot / "config/obsolete.json").is_file())
+        (self.snapshot / content.DOCUMENT).write_text('{"value": 2}')
+        obsolete.unlink()
+        self.assertEqual(content.refresh_source(self.source, self.project, self.original), [content.DOCUMENT])
+        self.assertFalse((self.snapshot / "config/obsolete.json").exists())
+        self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
+        self.assertTrue(source_snapshot.current(self.snapshot, self.source, (self.source_folder, "assets", "config")))
+
+    def test_legacy_inventory_refreshes_once_and_preserves_edits(self):
+        record_path = self.snapshot / source_snapshot.RECORD
+        record = json.loads(record_path.read_text())
+        record.pop("source_files")
+        record_path.write_text(json.dumps(record))
+        (self.snapshot / content.DOCUMENT).write_text('{"value": 2}')
+        self.assertEqual(content.refresh_source(self.source, self.project, self.original), [content.DOCUMENT])
+        self.assertEqual(json.loads((self.snapshot / content.DOCUMENT).read_text()), {"value": 2})
+        self.assertIsNone(content.refresh_source(self.source, self.project, self.original))
+
     def test_annotation_update_preserves_saved_resource_edit(self):
         (self.snapshot / content.DOCUMENT).write_text('{"value": 2}')
         self.asm.write_text("; reviewed annotation\n")

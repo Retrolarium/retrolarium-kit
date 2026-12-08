@@ -203,6 +203,7 @@ def create(
             "revision": revision,
             "rom": rom_name,
             "rom_sha256": sha256_file(staging / rom_name),
+            "source_files": sorted(names),
             "files": {name: sha256_file(staging.joinpath(*_safe(name).parts)) for name in sorted(set(recorded))},
         }
         (staging / RECORD).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8", newline="\n")
@@ -237,8 +238,10 @@ def current(snapshot: Path, source_root: Path, folders: Iterable[str]) -> bool:
     """Whether the snapshot holds the repository's tracked files as they are."""
     record = load_record(snapshot)
     names = tracked_files(source_root, folders)
-    return all(record["files"].get(name) == sha256_file(source_root / name) for name in names) and set(names) <= set(
-        record["files"]
+    # Older records do not distinguish copied source from extracted assets.
+    # Refresh once instead of guessing which files may have been deleted.
+    return record.get("source_files") == sorted(names) and all(
+        record["files"].get(name) == sha256_file(source_root / name) for name in names
     )
 
 
