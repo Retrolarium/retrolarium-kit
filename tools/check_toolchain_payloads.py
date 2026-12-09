@@ -24,7 +24,7 @@ TOOLCHAINS = Path(__file__).resolve().parents[1] / "src" / "retrolarium_kit" / "
 def problems(toolchains: Path = TOOLCHAINS, hosts: list[str] | None = None) -> list[str]:
     """Every payload file the manifest pins that is missing or differs."""
     manifest = json.loads((toolchains / "manifest.json").read_text(encoding="utf-8"))
-    available = set(manifest["distribution"])
+    available = {host for component in manifest["components"].values() for host in component["hosts"]}
     selected = set(hosts) if hosts else available
     unknown = selected - available
     if unknown:

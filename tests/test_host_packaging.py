@@ -55,3 +55,8 @@ class HostPackagingTests(unittest.TestCase):
                 native.read_bytes(), (destination / package.TOOLCHAINS / record["package_path"]).read_bytes()
             )
             self.assertEqual(manifest, json.loads(manifest_path.read_text()))
+            # Distribution descriptions are optional; payload declarations own
+            # the selectable hosts, including in minimal build manifests.
+            manifest.pop("distribution")
+            manifest_path.write_text(json.dumps(manifest))
+            self.assertEqual([], package.problems(toolchains, ["linux-x86_64"]))
