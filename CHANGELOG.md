@@ -1,12 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-09
 
-- Add local Nuts & Milk Japan maintained-source builds and typed editors for
-  levels, object slots, CHR, metatiles, palettes, screens, motion and audio.
-  `audio render-nuts-milk-wav` synthesizes current scores and noise effects;
-  MAME stage Playtest uses a separate launch image. Catalog publication and
-  permanent GUI baseline qualification remain separate gates.
+- Stage each of the four planned release hosts separately, including Studio's
+  embedded Kit. Exclude other hosts' payloads and corresponding sources; verify
+  the staged inventory. Keep Windows x86 CRT and Linux static-runtime public
+  redistribution gates explicit.
+
+- Experimental: add local Nuts & Milk Japan maintained-source builds and typed
+  editors for levels, object slots, CHR, metatiles, palettes, screens, motion
+  and audio. `audio render-nuts-milk-wav` synthesizes current scores and noise
+  effects; MAME stage Playtest uses a separate launch image. Catalog publication
+  and permanent GUI baseline qualification remain separate gates.
 
 - Recover interrupted source snapshot swaps without replacing saved edits,
   retain earlier backups and detect source-file deletions. Check fresh linker
