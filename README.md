@@ -11,10 +11,10 @@ Disassembling a ROM is the job of
 (`rldisasm`); the kit builds, verifies and launches the projects it produces
 (`rltool project ...`). Both build on `retrolarium-core`.
 
-Local maintained-source support for [Nuts & Milk Japan](docs/nuts_milk.md) adds
-its resource codecs, source builds, music preview and MAME stage Playtest. It
-requires the separate game source checkout; automatic catalog download is not
-enabled yet.
+Experimental maintained-source support for
+[Nuts & Milk Japan](docs/nuts_milk.md) adds its resource codecs, source builds,
+music preview and MAME stage Playtest. It requires the separate game source
+checkout; automatic catalog download is not enabled yet.
 
 ## Installation and quick start
 
@@ -38,9 +38,13 @@ Core's CMake instructions and set `RETROLARIUM_CORE` to that executable. An
 ordinary `pip install .` pins the Core source by a Git commit in
 `pyproject.toml`; it does not resolve an unqualified Core name from PyPI.
 Assembler hosts include Windows x64, Windows x86 (XP/Win7), Linux x64 and macOS
-x64. Assembler payloads are not tracked. Build and verify them before making a
-wheel, as described in [toolchains.md](docs/toolchains.md). An editable install
-alone does not manufacture those payloads.
+x64; all four remain planned release targets. Runtime qualification and binary
+redistribution approval are required separately for each package. The Windows
+x86 CRT and Linux static-runtime reviews remain pending; see
+[toolchains.md](docs/toolchains.md). Assembler payloads are not tracked. Build
+and verify them before making a wheel, as described in
+[toolchains.md](docs/toolchains.md). An editable install alone does not
+manufacture those payloads.
 
 ## Layout
 

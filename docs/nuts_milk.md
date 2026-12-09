@@ -1,7 +1,7 @@
-# Nuts & Milk Japan maintained-source support
+# Nuts & Milk Japan: experimental maintained-source support
 
-Kit supports local maintained-source projects for the Japan revision with
-profile `nuts-milk-jp.v1`. The matching game source checkout supplies
+Kit provides experimental local maintained-source support for the Japan revision
+with profile `nuts-milk-jp.v1`. The matching game source checkout supplies
 `nuts_milk.rlj`, `assets/manifest.json`, `config/game_profile.json` and the ca65
 source. It is not downloaded from the public source catalog yet.
 

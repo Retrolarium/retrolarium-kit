@@ -29,6 +29,8 @@ TOOLCHAINS = Path("src/retrolarium_kit/core/toolchains")
 
 
 def stage(destination: Path, host: str, root: Path = ROOT) -> None:
+    if destination.exists() and any(destination.iterdir()):
+        raise ValueError("Kit staging requires an empty destination")
     issues = problems(root / TOOLCHAINS, [host])
     if issues:
         raise ValueError("\n".join(issues))
@@ -40,6 +42,9 @@ def stage(destination: Path, host: str, root: Path = ROOT) -> None:
         .split("\0")
     )
     for name in filter(None, names):
+        relative = Path(name)
+        if relative.is_relative_to(TOOLCHAINS / "payloads") or relative.is_relative_to(TOOLCHAINS / "sources"):
+            continue
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root / name, target)
@@ -52,6 +57,7 @@ def stage(destination: Path, host: str, root: Path = ROOT) -> None:
         if "corresponding_sources" in component:
             source = component["corresponding_sources"][host]
             component["corresponding_sources"] = {host: source}
+            payloads.append(source)
     manifest["distribution"] = {host: manifest["distribution"][host]}
     if "host_build_environments" in manifest:
         manifest["host_build_environments"] = {
@@ -63,25 +69,53 @@ def stage(destination: Path, host: str, root: Path = ROOT) -> None:
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root / relative, target)
-    # Keep only corresponding sources referenced by this host's manifest.
-    sources = destination / TOOLCHAINS / "sources"
-    required = {
-        item["package_path"]
-        for component in manifest["components"].values()
-        for item in component.get("corresponding_sources", {}).values()
+    validate_staged_host(destination / TOOLCHAINS, host)
+
+
+def validate_staged_host(toolchains: Path, host: str) -> None:
+    """The staged manifest and payload inventory describe exactly one host."""
+    manifest = json.loads((toolchains / "manifest.json").read_text(encoding="utf-8"))
+    if set(manifest["distribution"]) != {host}:
+        raise ValueError("Kit staging contains another host's distribution entries")
+    expected = set()
+    for component in manifest["components"].values():
+        if set(component["hosts"]) != {host}:
+            raise ValueError("Kit staging contains another host's manifest entries")
+        expected.update(record["package_path"] for record in component["hosts"][host]["files"])
+        if "corresponding_sources" in component:
+            if set(component["corresponding_sources"]) != {host}:
+                raise ValueError("Kit staging contains another host's source entries")
+            expected.add(component["corresponding_sources"][host]["package_path"])
+    actual = {
+        path.relative_to(toolchains).as_posix()
+        for folder in ("payloads", "sources")
+        for path in (toolchains / folder).rglob("*")
+        if path.is_file()
     }
-    if sources.is_dir():
-        for path in sources.iterdir():
-            if path.is_file() and path.relative_to(destination / TOOLCHAINS).as_posix() not in required:
-                path.unlink()
+    if actual != expected:
+        raise ValueError("Kit staging payload/source inventory differs from the selected host")
+    hosts = toolchains / "payloads"
+    if any(path.name != host for path in hosts.iterdir()):
+        raise ValueError("Kit staging contains another host's payload directory")
+    if host == "windows-x86_64" and any(path.name.lower() == "msvcr100.dll" for path in toolchains.rglob("*")):
+        raise ValueError("Windows x64 Kit staging must not contain the Windows x86 CRT")
+    issues = problems(toolchains, [host])
+    if issues:
+        raise ValueError("\n".join(issues))
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", choices=PLATFORMS, required=True)
-    parser.add_argument("--out", type=Path, default=ROOT / "build/wheels")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--stage-only", action="store_true", help="write a selected-host source tree without a wheel")
     args = parser.parse_args(argv)
-    output = args.out.resolve()
+    if args.stage_only:
+        if args.out is None:
+            parser.error("--stage-only requires --out (an empty staging directory)")
+        stage(args.out.resolve(), args.host)
+        return 0
+    output = (args.out or ROOT / "build/wheels").resolve()
     output.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env.setdefault(

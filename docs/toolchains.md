@@ -2,14 +2,15 @@
 
 ## Decision
 
-The current private release-candidate matrix is Windows x64, Windows x86 for
-XP/Win7, Linux x64 and macOS x64. Runtime acceptance and permission to publish
-binary dependencies are separate gates. The Linux assembler recipe links glibc
-statically; its public distribution still needs a linkage/licensing review and
-the corresponding notices and source/relinking material, or a reviewed
-alternative linkage. Windows x86's Microsoft CRT entitlement review is also
-pending below. Passing private development tests does not establish public
-release readiness.
+The planned release retains four hosts: Windows x64, Windows x86 for XP/Win7,
+Linux x64 and macOS x64. All four are currently a private release-candidate
+matrix, not a declaration of published binaries. Runtime acceptance and
+permission to publish binary dependencies are separate gates. The Linux
+assembler recipe links glibc statically; its public distribution still needs a
+linkage/licensing review and the corresponding notices and source/relinking
+material, or a reviewed alternative linkage. Windows x86's Microsoft CRT
+entitlement review is also pending below. Passing private development tests does
+not establish public release readiness.
 
 `retrolarium-kit` owns the compiler identities required by its generated and
 authoring projects. A normal wheel installation carries the payload bytes; first
@@ -100,8 +101,22 @@ sources; its platform tag prevents installation on a different host. The
 original source checkout and complete four-host manifest are unchanged. Direct
 `python -m build` collects every materialized payload and is unsuitable for
 distributing these host-specific packages. With no `--host`, the payload checker
-still audits all declared hosts. Package identity checks do not replace runtime
-or licensing acceptance on the target operating system.
+audits the four planned release hosts; `--all-hosts` explicitly audits every
+host declared in the manifest, including future development-only hosts. Package
+identity checks do not replace runtime or licensing acceptance on the target
+operating system.
+
+Studio packages use the same staging operation without building a wheel:
+
+```sh
+python tools/package_kit.py --host windows-x86_64 --stage-only --out build/kit-stage
+```
+
+The destination must be empty. Copy its `src/retrolarium_kit` into the
+application's Kit directory. Staging copies only the selected host's manifest,
+payloads and corresponding sources, and verifies the resulting inventory and
+hashes. Use `windows-x86`, `linux-x86_64` or `macos-x86_64` for the other three
+packages.
 
 ## macOS x86-64 payloads
 

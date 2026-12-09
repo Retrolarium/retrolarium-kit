@@ -1,7 +1,9 @@
 """Synthetic functional checks of selecting one host for Kit packaging."""
 
 import hashlib
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import sys
@@ -17,6 +19,68 @@ with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
 
 
 class HostPackagingTests(unittest.TestCase):
+    def test_each_release_host_stages_only_its_payloads_and_corresponding_sources(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            toolchains = root / package.TOOLCHAINS
+            manifest = {"distribution": {}, "components": {"fixture": {"hosts": {}, "corresponding_sources": {}}}}
+            component = manifest["components"]["fixture"]
+            tracked = ["pyproject.toml", (package.TOOLCHAINS / "manifest.json").as_posix()]
+            (root / "pyproject.toml").write_text("[project]\nname='fixture'\nversion='1.0'\n")
+            for host in package.PLATFORMS:
+                names = [f"payloads/{host}/fixture/tool"]
+                if host == "windows-x86":
+                    names.append(f"payloads/{host}/fixture/msvcr100.dll")
+                sources = "sources/asl-xp-local.tar.gz" if host == "windows-x86" else "sources/upstream.tar.gz"
+                records = []
+                for name in [*names, sources]:
+                    path = toolchains / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"synthetic toolchain fixture")
+                    records.append(
+                        {
+                            "package_path": name,
+                            "size": path.stat().st_size,
+                            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                        }
+                    )
+                    # Even a tracked foreign payload must not leak into staging.
+                    tracked.append((package.TOOLCHAINS / name).as_posix())
+                component["hosts"][host] = {"files": records[:-1]}
+                component["corresponding_sources"][host] = records[-1]
+                manifest["distribution"][host] = "synthetic release host"
+            manifest_path = toolchains / "manifest.json"
+            manifest_path.write_text(json.dumps(manifest))
+            with mock.patch.object(package.subprocess, "check_output", return_value="\0".join(tracked).encode()):
+                for host in package.PLATFORMS:
+                    with self.subTest(host=host):
+                        destination = root / host
+                        package.stage(destination, host, root)
+                        staged = destination / package.TOOLCHAINS
+                        copied = json.loads((staged / "manifest.json").read_text())
+                        self.assertEqual({host}, set(copied["distribution"]))
+                        self.assertEqual({host}, {path.name for path in (staged / "payloads").iterdir()})
+                        self.assertEqual(host == "windows-x86", (staged / "sources/asl-xp-local.tar.gz").exists())
+                        self.assertEqual(host == "windows-x86", any(staged.rglob("msvcr100.dll")))
+                        self.assertEqual([], package.problems(staged, [host]))
+            self.assertEqual(manifest, json.loads(manifest_path.read_text()))
+
+    def test_payload_checker_defaults_to_all_four_release_hosts(self):
+        checker = sys.modules[package.problems.__module__]
+        self.assertEqual(set(package.PLATFORMS), set(checker.RELEASE_HOSTS))
+        with (
+            mock.patch.object(checker, "problems", return_value=[]) as check,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(0, checker.main([]))
+            check.assert_called_once_with(hosts=list(checker.RELEASE_HOSTS))
+        with (
+            mock.patch.object(checker, "problems", return_value=[]) as check,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(0, checker.main(["--host", "windows-x86_64"]))
+            check.assert_called_once_with(hosts=["windows-x86_64"])
+
     def test_a_linux_package_needs_no_windows_payload(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

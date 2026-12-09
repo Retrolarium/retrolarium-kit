@@ -4,7 +4,8 @@ The payloads (core/toolchains/payloads, built by tools/build_toolchains.ps1
 or tools/build_toolchains.sh) are not tracked, but a wheel must carry them:
 without them the bundled builds fail at first use. This checks every file
 core/toolchains/manifest.json pins, by size and SHA-256, and fails with the
-command that builds them. Select --host for a host-specific package;
+command that builds them. By default check the four planned release hosts.
+Select --host for a host-specific package or --all-hosts to audit the manifest;
 run tools/package_kit.py to keep other hosts out of its wheel.
 
     python tools/check_toolchain_payloads.py
@@ -19,13 +20,14 @@ from pathlib import Path
 import sys
 
 TOOLCHAINS = Path(__file__).resolve().parents[1] / "src" / "retrolarium_kit" / "core" / "toolchains"
+RELEASE_HOSTS = ("windows-x86_64", "windows-x86", "linux-x86_64", "macos-x86_64")
 
 
 def problems(toolchains: Path = TOOLCHAINS, hosts: list[str] | None = None) -> list[str]:
     """Every payload file the manifest pins that is missing or differs."""
     manifest = json.loads((toolchains / "manifest.json").read_text(encoding="utf-8"))
     available = {host for component in manifest["components"].values() for host in component["hosts"]}
-    selected = set(hosts) if hosts else available
+    selected = available if hosts is None else set(hosts)
     unknown = selected - available
     if unknown:
         return ["unknown toolchain hosts: " + ", ".join(sorted(unknown))]
@@ -51,13 +53,19 @@ def problems(toolchains: Path = TOOLCHAINS, hosts: list[str] | None = None) -> l
     return found
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--host", action="append", help="check only this host (repeatable); default: all declared hosts"
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--host", action="append", help="check only this host (repeatable); default: the four release hosts"
     )
-    args = parser.parse_args()
-    found = problems(hosts=args.host)
+    selection.add_argument("--all-hosts", action="store_true", help="audit every host declared in the manifest")
+    args = parser.parse_args(argv)
+    hosts = args.host or list(RELEASE_HOSTS)
+    if args.all_hosts:
+        manifest = json.loads((TOOLCHAINS / "manifest.json").read_text(encoding="utf-8"))
+        hosts = sorted({host for component in manifest["components"].values() for host in component["hosts"]})
+    found = problems(hosts=hosts)
     for line in found:
         print(line, file=sys.stderr)
     if found:
