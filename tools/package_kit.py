@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -28,12 +29,14 @@ PLATFORMS = {
 TOOLCHAINS = Path("src/retrolarium_kit/core/toolchains")
 
 
-def stage(destination: Path, host: str, root: Path = ROOT) -> None:
+def stage(destination: Path, host: str, root: Path = ROOT, *, include_payloads: bool = True) -> None:
+    """Stage one host; source-only intermediates require final payload validation."""
     if destination.exists() and any(destination.iterdir()):
         raise ValueError("Kit staging requires an empty destination")
-    issues = problems(root / TOOLCHAINS, [host])
-    if issues:
-        raise ValueError("\n".join(issues))
+    if include_payloads:
+        issues = problems(root / TOOLCHAINS, [host])
+        if issues:
+            raise ValueError("\n".join(issues))
     names = (
         subprocess.check_output(
             ["git", "ls-files", "-z", "--", "src", "pyproject.toml", "README.md", "LICENSE*"], cwd=root
@@ -64,6 +67,8 @@ def stage(destination: Path, host: str, root: Path = ROOT) -> None:
             name: value for name, value in manifest["host_build_environments"].items() if name == host
         }
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    if not include_payloads:
+        return
     for record in payloads:
         relative = TOOLCHAINS / record["package_path"]
         target = destination / relative
@@ -97,8 +102,18 @@ def validate_staged_host(toolchains: Path, host: str) -> None:
     hosts = toolchains / "payloads"
     if any(path.name != host for path in hosts.iterdir()):
         raise ValueError("Kit staging contains another host's payload directory")
-    if host == "windows-x86_64" and any(path.name.lower() == "msvcr100.dll" for path in toolchains.rglob("*")):
-        raise ValueError("Windows x64 Kit staging must not contain the Windows x86 CRT")
+    if host == "windows-x86_64":
+        for path in toolchains.rglob("*"):
+            if path.name.lower() != "msvcr100.dll":
+                continue
+            data = path.read_bytes()
+            pe = struct.unpack_from("<I", data, 60)[0] if len(data) >= 64 and data[:2] == b"MZ" else len(data)
+            if (
+                pe + 6 > len(data)
+                or data[pe : pe + 4] != b"PE\0\0"
+                or struct.unpack_from("<H", data, pe + 4)[0] != 0x8664
+            ):
+                raise ValueError("Windows x64 Kit staging must not contain the Windows x86 CRT")
     issues = problems(toolchains, [host])
     if issues:
         raise ValueError("\n".join(issues))
