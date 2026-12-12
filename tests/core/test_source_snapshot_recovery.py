@@ -31,6 +31,28 @@ class SnapshotRecoveryTests(unittest.TestCase):
         self.assertEqual((self.backup / "document.txt").read_text(), "edited")
         self.assertEqual((self.snapshot / "document.txt").read_text(), "new source")
 
+    def test_identical_refresh_does_not_create_or_rotate_backups(self):
+        (self.fresh / "document.txt").write_text("edited")
+        self.backup.mkdir()
+        (self.backup / "document.txt").write_text("earlier edit")
+        old_archive = self.root / "snapshot.before-refresh-existing"
+        old_archive.mkdir()
+        (old_archive / "document.txt").write_text("oldest edit")
+        for _ in range(2):
+            source_snapshot.replace(self.snapshot, self.fresh)
+        self.assertEqual((self.snapshot / "document.txt").read_text(), "edited")
+        self.assertEqual((self.backup / "document.txt").read_text(), "earlier edit")
+        self.assertEqual(list(self.root.glob("snapshot.before-refresh-*")), [old_archive])
+        self.assertEqual((old_archive / "document.txt").read_text(), "oldest edit")
+
+    def test_changed_refresh_then_identical_refresh_keeps_one_backup(self):
+        source_snapshot.replace(self.snapshot, self.fresh)
+        self.fresh.mkdir()
+        (self.fresh / "document.txt").write_text("new source")
+        source_snapshot.replace(self.snapshot, self.fresh)
+        self.assertEqual((self.backup / "document.txt").read_text(), "edited")
+        self.assertEqual(list(self.root.glob("snapshot.before-refresh-*")), [])
+
     def test_failed_install_restores_the_original_snapshot(self):
         move = source_snapshot.rename
 

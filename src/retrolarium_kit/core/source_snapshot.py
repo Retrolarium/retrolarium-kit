@@ -24,6 +24,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -148,13 +149,53 @@ def recover(snapshot: Path) -> bool:
     return True
 
 
+def _tree_files(root: Path) -> dict[str, str] | None:
+    """Compare ordinary snapshot trees conservatively, without following links."""
+    result = {}
+    try:
+        pending = [root]
+        while pending:
+            directory = pending.pop()
+            if not stat.S_ISDIR(directory.lstat().st_mode):
+                return None
+            for path in directory.iterdir():
+                before = path.lstat()
+                name = path.relative_to(root).as_posix()
+                if stat.S_ISDIR(before.st_mode):
+                    result[name + "/"] = "directory:" + str(stat.S_IMODE(before.st_mode))
+                    pending.append(path)
+                elif stat.S_ISREG(before.st_mode):
+                    result[name] = str(stat.S_IMODE(before.st_mode)) + ":" + sha256_file(path)
+                    after = path.lstat()
+                    if (before.st_ino, before.st_size, before.st_mtime_ns) != (
+                        after.st_ino,
+                        after.st_size,
+                        after.st_mtime_ns,
+                    ):
+                        return None
+                else:
+                    return None
+    except OSError:
+        return None
+    return result
+
+
 def replace(snapshot: Path, fresh: Path, move: Callable[[Path, Path], None] | None = None) -> None:
-    """Swap a checked snapshot, retaining every earlier backup and failed swap."""
-    move = move or rename
+    """Swap changed snapshots; identical refreshes do not rotate backups.
+
+    Unique earlier edits and failed swaps remain recoverable. The caller owns
+    the fresh staging tree and cleans it up even when this operation is a no-op.
+    Existing backup archives are never pruned here.
+    """
     backup = backup_path(snapshot)
     if backup.exists() or backup.is_symlink():
         if backup.is_symlink() or not backup.is_dir():
             raise SnapshotError(f"the saved snapshot is not a directory: {backup}")
+    current_files = _tree_files(snapshot)
+    if current_files is not None and current_files == _tree_files(fresh):
+        return
+    move = move or rename
+    if backup.exists() or backup.is_symlink():
         archived = backup.with_name(backup.name + "-" + uuid.uuid4().hex)
         move(backup, archived)
     move(snapshot, backup)
