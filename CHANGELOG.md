@@ -1,10 +1,18 @@
 # Changelog
 
-## 0.6.0 — 2026-12-09
+## 0.6.0 — Unreleased
+
+- Leave byte-identical source refreshes unchanged instead of rotating another
+  complete backup. Preserve distinct earlier edits and interrupted swaps.
+
+- Stage Kit sources without requiring materialized host payloads when the caller
+  rebuilds and validates them separately. Accept only the matching amd64 VC100
+  CRT in Windows x64 staging. Document both Windows LLVM CRT profiles, the
+  static SDK CRT and their pending redistribution reviews.
 
 - Stage each of the four planned release hosts separately, including Studio's
   embedded Kit. Exclude other hosts' payloads and corresponding sources; verify
-  the staged inventory. Keep Windows x86 CRT and Linux static-runtime public
+  the staged inventory. Keep Windows LLVM CRT and Linux static-runtime public
   redistribution gates explicit.
 
 - Experimental: add local Nuts & Milk Japan maintained-source builds and typed
@@ -44,7 +52,7 @@
   portable Python tests and document installation and recognized ROM hashes.
 
 - The private RC targets Windows x64, Windows x86 XP/Win7, Linux x64 and macOS
-  x64. Public Linux static-runtime and Windows x86 CRT redistribution reviews
+  x64. Public Linux static-runtime and Windows LLVM CRT redistribution reviews
   remain pending; no new public binary release is declared here.
 
 ## 0.5.0

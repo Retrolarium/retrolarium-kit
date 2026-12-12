@@ -8,9 +8,9 @@ matrix, not a declaration of published binaries. Runtime acceptance and
 permission to publish binary dependencies are separate gates. The Linux
 assembler recipe links glibc statically; its public distribution still needs a
 linkage/licensing review and the corresponding notices and source/relinking
-material, or a reviewed alternative linkage. Windows x86's Microsoft CRT
-entitlement review is also pending below. Passing private development tests does
-not establish public release readiness.
+material, or a reviewed alternative linkage. The Microsoft CRT review for both
+Windows LLVM profiles is also pending below. Passing private development tests
+does not establish public release readiness.
 
 `retrolarium-kit` owns the compiler identities required by its generated and
 authoring projects. A normal wheel installation carries the payload bytes; first
@@ -169,6 +169,26 @@ binaries and local build records remain ignored by Git.
   entitlement must be recorded before public binary publication. Local file
   possession and a matching SHA-256 establish identity, not redistribution
   permission. This review remains pending; private RC acceptance is separate.
+- Studio's LLVM Windows x64 package likewise carries the amd64 VC100 runtime
+  extracted from the pinned `vcredist_x64.exe`; the x86 package uses
+  `vcredist_x86.exe`. Staging checks the selected PE architecture and identity.
+  The same redistribution review applies to both architectures; including the
+  EULA and checking a hash do not establish the distributor's entitlement.
+- The LLVM application build also uses the Microsoft static CRT from the pinned
+  xwin SDK (`/MT`, including `libcmt.lib`). It is a different input from the
+  adjacent VC100 DLL and must be covered by the SDK/runtime review. LLVM
+  compilation does not change those runtime terms. Studio records each target's
+  pending or completed review independently in its release qualification file.
+
+## Source refresh backups
+
+Refreshing to identical source and documents is a no-op: it does not rotate
+`.before-refresh` or create another archive. Changed snapshots retain the
+previous snapshot, and an older distinct backup is archived before the swap.
+These archives may contain unique edits; they are not disposable build caches.
+Existing archives and failed swaps are preserved. Choosing a history retention
+policy or removing old versions is a separate operation, not an automatic side
+effect of a successful source refresh.
 
 The authoritative machine-readable record is
 `src/retrolarium_kit/core/toolchains/manifest.json`: package paths, installed
