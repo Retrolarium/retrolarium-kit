@@ -63,15 +63,15 @@
             {
               "package_path": "payloads/linux-x86_64/cc65/ca65",
               "install_path": "cc65/ca65",
-              "size": 281320,
-              "sha256": "e642ceda6326456d8823fe0e6c20d444271a7e7bbc98b1c548635b814a16dd28",
+              "size": 281296,
+              "sha256": "5586a08ce58712f1f8e90baa42386accc24174217d26122a6871fef025513fb5",
               "executable": true
             },
             {
               "package_path": "payloads/linux-x86_64/cc65/ld65",
               "install_path": "cc65/ld65",
-              "size": 146272,
-              "sha256": "10cc2ee539b0486edf366efc5d4652c947fa7f6c4d258d043952695bcc0652db",
+              "size": 146288,
+              "sha256": "f7bd33414b9e4d59a3b8e4bdc157c82abd204fcd1671cb3c311d9217c97a6921",
               "executable": true
             }
           ]

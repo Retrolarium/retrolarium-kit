@@ -44,6 +44,10 @@ suffix=""
 cross=""
 if [ "$host" = linux-x86_64 ]; then
     link="$LINUX_LINK"
+    # GNU make 3.82 can enumerate wildcard matches in filesystem order.
+    # Stabilize both common.a and the two final link lines.
+    sed -i 's|$$(wildcard $1/\*.c)|$$(sort $$(wildcard $1/*.c))|' "$work/cc65/src/Makefile"
+    grep -Fq '$$(sort $$(wildcard $1/*.c))' "$work/cc65/src/Makefile"
     # AS requests a diagnostic introduced in GCC 11. The pinned compiler
     # is GCC 10. Filter that flag only, leaving the source archive unchanged.
     cat >"$work/gcc10.sh" <<'SH'

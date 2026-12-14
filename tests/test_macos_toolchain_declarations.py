@@ -42,7 +42,8 @@ class MacosToolchainDeclarationsTests(unittest.TestCase):
             component["hosts"].pop("macos-x86_64")
             component.get("corresponding_sources", {}).pop("macos-x86_64", None)
         regenerated["distribution"].pop("macos-x86_64")
-        regenerated.pop("host_build_environments")
+        for host in ("macos-x86_64", "windows-x86"):
+            regenerated["host_build_environments"].pop(host)
         writer.preserve_other_hosts(regenerated, self.manifest)
         self.assertEqual(self.manifest, regenerated)
 
