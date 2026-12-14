@@ -1,10 +1,6 @@
 #!/bin/bash
-# Runs inside the image from tools/toolchains/Dockerfile and builds every
-# assembler the kit ships, for Windows x86-64 and Linux x86-64, into /out
-# (the kit's core/toolchains/payloads). /sources holds the kit's AS source
-# archive (read only); cc65 and p2bin are cloned at pinned commits. Windows
-# programs link statically and stripped without a build timestamp, and Linux
-# programs link statically and stripped, so a rebuild gives the same files.
+# Run in the pinned manylinux2014 image for Linux or the Debian
+# Dockerfile for Windows. Only the selected host's files go to /out.
 set -euo pipefail
 
 CC65_COMMIT=0fca83500b1a32fa1758bf2484562a00381f5642
@@ -12,61 +8,78 @@ P2BIN_COMMIT=e26d8aa8c43e285bac5e3b7df3be1adae515994f
 ASL_ARCHIVE=/sources/asl-flamewing-721a327a803585e2d1f59acac93cbd0768213d06.tar.gz
 WINDOWS=x86_64-w64-mingw32
 WINDOWS_LINK="-static -s -Wl,--no-insert-timestamp"
-LINUX_LINK="-static -s"
+LINUX_LINK="-s -static-libgcc"
 JOBS="${JOBS:-$(nproc)}"
 
+host=${1:-windows-x86_64}
+case "$host" in
+linux-x86_64 | windows-x86_64) ;;
+*)
+    echo "Unsupported build host: $host" >&2
+    exit 1
+    ;;
+esac
 work=/tmp/toolchains
-rm -rf "$work"
-mkdir -p "$work"
+mkdir "$work"
+export SOURCE_DATE_EPOCH=1704067200
+export LC_ALL=C
+export TZ=UTC
 
 # cc65: ca65 and ld65, named as before ("V2.19 - Git 0fca835"; left to
 # itself the makefile asks git, whose short form can grow).
 CC65_BUILD_ID="Git ${CC65_COMMIT:0:7}"
-git clone --quiet https://github.com/cc65/cc65 "$work/cc65-linux"
-git -C "$work/cc65-linux" checkout --quiet "$CC65_COMMIT"
-git clone --quiet "$work/cc65-linux" "$work/cc65-windows"
-git -C "$work/cc65-windows" checkout --quiet "$CC65_COMMIT"
-make -C "$work/cc65-linux/src" -j"$JOBS" ca65 ld65 LDFLAGS="$LINUX_LINK" BUILD_ID="$CC65_BUILD_ID"
-make -C "$work/cc65-windows/src" -j"$JOBS" ca65 ld65 CROSS_COMPILE="$WINDOWS-" LDFLAGS="$WINDOWS_LINK" BUILD_ID="$CC65_BUILD_ID"
-
-# p2bin, with its compressor submodules.
-git clone --quiet --recursive https://github.com/Clownacy/p2bin "$work/p2bin"
-git -C "$work/p2bin" checkout --quiet "$P2BIN_COMMIT"
+checkout() {
+    git init --quiet "$1"
+    git -C "$1" remote add origin "$2"
+    git -C "$1" fetch --quiet --depth 1 origin "$3"
+    git -C "$1" checkout --quiet --detach "$3"
+}
+checkout "$work/cc65" https://github.com/cc65/cc65 "$CC65_COMMIT"
+checkout "$work/p2bin" https://github.com/Clownacy/p2bin "$P2BIN_COMMIT"
 git -C "$work/p2bin" submodule --quiet update --init --recursive
-cmake -S "$work/p2bin" -B "$work/p2bin-linux" -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_EXE_LINKER_FLAGS="$LINUX_LINK"
-cmake --build "$work/p2bin-linux" -j"$JOBS"
-cmake -S "$work/p2bin" -B "$work/p2bin-windows" -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_C_COMPILER="$WINDOWS-gcc" \
-    -DCMAKE_EXE_LINKER_FLAGS="$WINDOWS_LINK"
-cmake --build "$work/p2bin-windows" -j"$JOBS"
-
-# The AS macro assembler from the kit's source archive.
 mkdir -p "$work/asl"
 tar -xzf "$ASL_ARCHIVE" -C "$work/asl" --strip-components=1
-cmake -S "$work/asl" -B "$work/asl-linux" -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_EXE_LINKER_FLAGS="$LINUX_LINK"
-cmake --build "$work/asl-linux" -j"$JOBS"
-# The Windows build runs the Linux build's message compiler.
-cmake -S "$work/asl" -B "$work/asl-windows" -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_C_COMPILER="$WINDOWS-gcc" \
-    -DCMAKE_EXE_LINKER_FLAGS="$WINDOWS_LINK" \
-    -DIMPORT_EXECUTABLES="$work/asl-linux/ImportExecutables.cmake"
-cmake --build "$work/asl-windows" -j"$JOBS" --target asl
-
-# The payloads, laid out as the kit's manifest names them.
-for host in linux-x86_64 windows-x86_64; do
-    rm -rf "/out/$host"
-    mkdir -p "/out/$host/cc65" "/out/$host/asl" "/out/$host/p2bin"
+cmake_flags=(-DCMAKE_BUILD_TYPE=Release)
+suffix=""
+cross=""
+if [ "$host" = linux-x86_64 ]; then
+    link="$LINUX_LINK"
+    # AS requests a diagnostic introduced in GCC 11. The pinned compiler
+    # is GCC 10. Filter that flag only, leaving the source archive unchanged.
+    cat >"$work/gcc10.sh" <<'SH'
+#!/bin/bash
+args=()
+for arg in "$@"; do
+    if [[ "$arg" != -Warray-parameter=2 ]]; then args+=("$arg"); fi
 done
-cp "$work/cc65-linux/bin/ca65" "$work/cc65-linux/bin/ld65" /out/linux-x86_64/cc65/
-cp "$work/cc65-windows/bin/ca65.exe" "$work/cc65-windows/bin/ld65.exe" /out/windows-x86_64/cc65/
-cp "$work/p2bin-linux/p2bin" /out/linux-x86_64/p2bin/
-cp "$work/p2bin-windows/p2bin.exe" /out/windows-x86_64/p2bin/
+exec "${args[@]}"
+SH
+    cmake_flags+=(-DCMAKE_POLICY_VERSION_MINIMUM=3.5 "-DCMAKE_C_COMPILER_LAUNCHER=bash;$work/gcc10.sh")
+else
+    link="$WINDOWS_LINK"
+    suffix=".exe"
+    cross="$WINDOWS-"
+    cmake_flags+=(-DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_C_COMPILER="${cross}gcc")
+    # Only the native message compiler is needed for a cross build.
+    cmake -S "$work/asl" -B "$work/native" -DCMAKE_BUILD_TYPE=Release
+    cmake --build "$work/native" -j"$JOBS" --target rescomp
+    cmake_flags+=(-DIMPORT_EXECUTABLES="$work/native/ImportExecutables.cmake")
+fi
+make -C "$work/cc65/src" -j"$JOBS" ca65 ld65 CROSS_COMPILE="$cross" LDFLAGS="$link" BUILD_ID="$CC65_BUILD_ID"
+for component in p2bin asl; do
+    cmake -S "$work/$component" -B "$work/$component-target" "${cmake_flags[@]}" -DCMAKE_EXE_LINKER_FLAGS="$link"
+    cmake --build "$work/$component-target" -j"$JOBS" --target "$component"
+done
+out="/out/$host"
+mkdir -p "$out/cc65" "$out/asl" "$out/p2bin"
+cp "$work/cc65/bin/ca65$suffix" "$work/cc65/bin/ld65$suffix" "$out/cc65/"
+cp "$work/p2bin-target/p2bin$suffix" "$out/p2bin/"
+cp "$work/asl-target/asl$suffix" "$out/asl/"
 for file in as.msg cmdarg.msg ioerrs.msg; do
-    cp "$work/asl-linux/$file" /out/linux-x86_64/asl/
-    cp "$work/asl-windows/$file" /out/windows-x86_64/asl/
+    cp "$work/asl-target/$file" "$out/asl/"
 done
-cp "$work/asl-linux/asl" /out/linux-x86_64/asl/
-cp "$work/asl-windows/asl.exe" /out/windows-x86_64/asl/
-cd /out && find linux-x86_64 windows-x86_64 -type f | sort | xargs sha256sum
+if [ "$host" = linux-x86_64 ]; then
+    bash "$(dirname "$0")/check-linux.sh" "$out"
+    bash "$(dirname "$0")/smoke-linux.sh" "$out"
+fi
+cd /out && find "$host" -type f | sort | xargs sha256sum

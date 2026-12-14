@@ -4,7 +4,7 @@
   "release": "2026.10.11",
   "distribution": {
     "windows-x86_64": "Windows Studio release payloads",
-    "linux-x86_64": "Development only; public Linux distribution requires a separate glibc licensing/linkage review",
+    "linux-x86_64": "Linux x86_64 with dynamic glibc (maximum required version 2.17)",
     "macos-x86_64": "macOS x86_64 development payloads; deployment target 10.13",
     "windows-x86": "Experimental XP-compatible PE32 payloads; local GUI acceptance on XP SP3 and Win7 SP1"
   },
@@ -63,15 +63,15 @@
             {
               "package_path": "payloads/linux-x86_64/cc65/ca65",
               "install_path": "cc65/ca65",
-              "size": 1072264,
-              "sha256": "711a2314417f36c12b1a2b7be74a992f265c6e380c92298f284711e19fc0eeb2",
+              "size": 281320,
+              "sha256": "e642ceda6326456d8823fe0e6c20d444271a7e7bbc98b1c548635b814a16dd28",
               "executable": true
             },
             {
               "package_path": "payloads/linux-x86_64/cc65/ld65",
               "install_path": "cc65/ld65",
-              "size": 957832,
-              "sha256": "e5759a387c9467104f959732a508349309e4f1565b776026ba402d544a7eeee5",
+              "size": 146272,
+              "sha256": "10cc2ee539b0486edf366efc5d4652c947fa7f6c4d258d043952695bcc0652db",
               "executable": true
             }
           ]
@@ -217,8 +217,8 @@
             {
               "package_path": "payloads/linux-x86_64/asl/asl",
               "install_path": "asl/asl",
-              "size": 3294184,
-              "sha256": "cd56b49aaf110ad6c4c6a5c74e853f4976aa46cac0e12aa57ac833d3459804e3",
+              "size": 2302624,
+              "sha256": "1f60fabf0f614015e49ad1d001cb7cf5747cd73c96fc6feff7d8ca4f2440bb41",
               "executable": true
             },
             {
@@ -353,8 +353,8 @@
             {
               "package_path": "payloads/linux-x86_64/p2bin/p2bin",
               "install_path": "p2bin/p2bin",
-              "size": 826088,
-              "sha256": "804baf51dc84f99c227afddb211b827bbe1d99fec94a61b444ed024e0dcc88be",
+              "size": 30952,
+              "sha256": "22a40b07646bd42985843063103b25e7488c7af92967bb1745dd2ff5c773265f",
               "executable": true
             }
           ]
@@ -419,6 +419,11 @@
         "p2bin": "e26d8aa8c43e285bac5e3b7df3be1adae515994f"
       },
       "crt_sha256": "1221a09484964a6f38af5e34ee292b9afefccb3dc6e55435fd3aaf7c235d9067"
+    },
+    "linux-x86_64": {
+      "builder_image": "quay.io/pypa/manylinux2014_x86_64@sha256:87d00d62fe5a878c2ac82a1b6dd025b930ff665db6204298eff11f5d13cd0c35",
+      "recipe": "tools/toolchains/build.sh",
+      "maximum_glibc": "2.17"
     }
   }
 }

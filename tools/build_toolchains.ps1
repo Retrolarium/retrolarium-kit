@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
-    [int]$Jobs = 0
+    [int]$Jobs = 0,
+    [ValidateSet("both", "linux-x86_64", "windows-x86_64")]
+    [string]$Target = "both"
 )
 
 # Builds the assemblers the kit ships (cc65's ca65 and ld65, the AS macro
@@ -28,8 +30,15 @@ function Invoke-Docker {
     if ($LASTEXITCODE -ne 0) { throw "docker $($args[0]) failed with exit code $LASTEXITCODE" }
 }
 
-Invoke-Docker build -t $image (Join-Path $PSScriptRoot "toolchains")
+$recipe = Join-Path $PSScriptRoot "toolchains"
 $arguments = @("run", "--rm", "-v", "${sources}:/sources:ro", "-v", "${payloads}:/out")
 if ($Jobs -gt 0) { $arguments += @("-e", "JOBS=$Jobs") }
-Invoke-Docker @arguments $image
+if ($Target -ne "windows-x86_64") {
+    $linuxImage = (Get-Content -Raw (Join-Path $recipe "linux-image")).Trim()
+    Invoke-Docker @arguments -v "${recipe}:/recipe:ro" --entrypoint bash $linuxImage /recipe/build.sh linux-x86_64
+}
+if ($Target -ne "linux-x86_64") {
+    Invoke-Docker build -t $image $recipe
+    Invoke-Docker @arguments $image windows-x86_64
+}
 Write-Host "Wrote the assemblers to $payloads"

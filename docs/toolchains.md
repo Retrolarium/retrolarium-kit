@@ -6,9 +6,8 @@ The planned release retains four hosts: Windows x64, Windows x86 for XP/Win7,
 Linux x64 and macOS x64. All four are currently a private release-candidate
 matrix, not a declaration of published binaries. Runtime acceptance and
 permission to publish binary dependencies are separate gates. The Linux
-assembler recipe links glibc statically; its public distribution still needs a
-linkage/licensing review and the corresponding notices and source/relinking
-material, or a reviewed alternative linkage. The Microsoft CRT review for both
+assemblers use the system glibc dynamically. Their ABI check and the independent
+Studio package review have different scopes. The Microsoft CRT review for both
 Windows LLVM profiles is also pending below. Passing private development tests
 does not establish public release readiness.
 
@@ -53,7 +52,7 @@ assembler.
 ## How the payloads are built
 
 Windows and Linux payloads are built from source by `tools/toolchains/build.sh`,
-in the image of `tools/toolchains/Dockerfile`, for both hosts in one run:
+with a separate pinned builder for each host:
 
 - cc65's `ca65` and `ld65` from <https://github.com/cc65/cc65> at commit
   `0fca83500b1a32fa1758bf2484562a00381f5642`, with the build id `Git 0fca835`;
@@ -63,21 +62,27 @@ in the image of `tools/toolchains/Dockerfile`, for both hosts in one run:
 - p2bin from <https://github.com/Clownacy/p2bin> at commit
   `e26d8aa8c43e285bac5e3b7df3be1adae515994f`, with its submodules.
 
-Linux programs link statically and stripped; Windows programs (MinGW-w64) link
-statically and stripped without a build timestamp. The image is
-`debian:bookworm-slim` pinned by digest, and its packages (GCC, MinGW-w64,
-CMake) come from the Debian archive as it was at the `SNAPSHOT` date the
-Dockerfile pins (`snapshot.debian.org`), so a rebuild installs the same compiler
-versions and reproduces the same files. `manifest.json` records that image and
-date under `build_environment`.
+The Linux x86_64 builder is the manylinux2014 image pinned by registry digest in
+`tools/toolchains/linux-image`. All four executables require a dynamic loader
+and `libc.so.6`. The build checks their versioned imports against glibc 2.17
+with readelf and runs both assembler/linker pairs on synthetic inputs. Studio
+independently rebuilds its tools with Longreach LLVM and checks the ABI of its
+complete Debian package.
+
+Windows x64 programs use MinGW-w64 and static linking without timestamps. The
+Dockerfile pins Debian bookworm-slim and a dated package snapshot. The manifest
+records this default under `build_environment` and the Linux override under
+`host_build_environments`.
 
 Build the payloads with `tools/build_toolchains.ps1` on Windows or
-`tools/build_toolchains.sh` on Linux and macOS; both build the image and run
-`build.sh` with `core/toolchains/sources` read-only and
-`core/toolchains/payloads` as its output (the POSIX script runs the container as
-the calling user). `tools/toolchains/write_manifest.py` writes the manifest
-after a deliberate rebuild (a new image, snapshot or source commit); an
-unchanged rebuild needs no new manifest. `rltool build-tools status` and
+`tools/build_toolchains.sh` on Linux and macOS; both run `build.sh` with
+`core/toolchains/sources` read-only and `core/toolchains/payloads` as its output
+(the POSIX script runs the container as the calling user). For Linux alone, run
+`bash tools/build_toolchains.sh 4 linux-x86_64` or
+`./tools/build_toolchains.ps1 -Jobs 4 -Target linux-x86_64`.
+`tools/toolchains/write_manifest.py` writes the manifest after a deliberate
+rebuild (a new image, snapshot or source commit); an unchanged rebuild needs no
+new manifest. `rltool build-tools status` and
 `python tools/check_toolchain_payloads.py` compare the payloads with it.
 
 The payloads are not tracked. A wheel must carry them, so run

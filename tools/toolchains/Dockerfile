@@ -1,5 +1,4 @@
-# The compilers that build the assemblers the kit ships: Debian's GCC for
-# Linux x86-64 and its MinGW-w64 GCC for Windows x86-64. See
+# Windows x86-64 builder, including GCC for AS's native message compiler. See
 # tools/build_toolchains.ps1 and tools/build_toolchains.sh.
 FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171
 

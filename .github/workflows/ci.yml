@@ -38,6 +38,18 @@ jobs:
         run: |
           import subprocess, sys
           subprocess.run([sys.executable, "tools/test.py", "--suite", "python"], check=True)
+  linux-tools:
+    name: Linux assembler ABI and reference builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: retrolarium-kit
+      - name: Build and verify Linux payloads
+        shell: bash
+        run: |
+          bash tools/build_toolchains.sh 4 linux-x86_64
+          python3 tools/check_toolchain_payloads.py --host linux-x86_64
   checks:
     name: Formatting and repository guards
     runs-on: ubuntu-latest

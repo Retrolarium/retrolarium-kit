@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Link Linux x86_64 assemblers dynamically against glibc and check that they
+  require no version newer than 2.17.
+
 - Leave byte-identical source refreshes unchanged instead of rotating another
   complete backup. Preserve distinct earlier edits and interrupted swaps.
 

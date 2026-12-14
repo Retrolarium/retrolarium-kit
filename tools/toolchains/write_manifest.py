@@ -22,7 +22,7 @@ DOCKERFILE = Path(__file__).resolve().with_name("Dockerfile")
 HOSTS = {"windows-x86_64": ".exe", "linux-x86_64": ""}
 DISTRIBUTION = {
     "windows-x86_64": "Windows Studio release payloads",
-    "linux-x86_64": "Development only; public Linux distribution requires a separate glibc licensing/linkage review",
+    "linux-x86_64": "Linux x86_64 with dynamic glibc (maximum required version 2.17)",
 }
 ASL_REVISION = "721a327a803585e2d1f59acac93cbd0768213d06"
 BUILD = "tools/toolchains/build.sh"
@@ -135,12 +135,12 @@ def preserve_other_hosts(manifest: dict, previous: dict) -> None:
         current = manifest["components"].get(name)
         if current is None or any(old.get(key) != current.get(key) for key in ("source", "version")):
             raise ValueError(f"Rebuild separately registered hosts after changing {name} source pins")
-        for host in extra:
+        for host in sorted(extra):
             current["hosts"][host] = old["hosts"][host]
             if host in old.get("corresponding_sources", {}):
                 current.setdefault("corresponding_sources", {})[host] = old["corresponding_sources"][host]
             preserved.add(host)
-    for host in preserved:
+    for host in sorted(preserved):
         if host in previous.get("distribution", {}):
             manifest["distribution"][host] = previous["distribution"][host]
         if host in previous.get("host_build_environments", {}):
@@ -163,6 +163,11 @@ def main() -> int:
     existing = TOOLCHAINS / "manifest.json"
     if existing.is_file():
         preserve_other_hosts(manifest, json.loads(existing.read_text(encoding="utf-8")))
+    manifest.setdefault("host_build_environments", {})["linux-x86_64"] = {
+        "builder_image": DOCKERFILE.with_name("linux-image").read_text().strip(),
+        "recipe": BUILD,
+        "maximum_glibc": "2.17",
+    }
     existing.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"wrote {TOOLCHAINS / 'manifest.json'}")
     return 0
