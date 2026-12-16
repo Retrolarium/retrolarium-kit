@@ -50,6 +50,22 @@ jobs:
         run: |
           bash tools/build_toolchains.sh 4 linux-x86_64
           python3 tools/check_toolchain_payloads.py --host linux-x86_64
+      - name: Assemble reference images on Ubuntu 22.04
+        shell: bash
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/src/retrolarium_kit/core/toolchains/payloads/linux-x86_64:/t:ro" \
+            -v "$PWD/tools/toolchains:/recipe:ro" \
+            ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb \
+            bash /recipe/smoke-linux.sh /t
+      - name: Assemble reference images on Debian 12
+        shell: bash
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/src/retrolarium_kit/core/toolchains/payloads/linux-x86_64:/t:ro" \
+            -v "$PWD/tools/toolchains:/recipe:ro" \
+            debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 \
+            bash /recipe/smoke-linux.sh /t
   checks:
     name: Formatting and repository guards
     runs-on: ubuntu-latest

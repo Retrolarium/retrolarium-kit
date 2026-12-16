@@ -64,10 +64,12 @@ with a separate pinned builder for each host:
 
 The Linux x86_64 builder is the manylinux2014 image pinned by registry digest in
 `tools/toolchains/linux-image`. All four executables require a dynamic loader
-and `libc.so.6`. The build checks their versioned imports against glibc 2.17
-with readelf and runs both assembler/linker pairs on synthetic inputs. Studio
-independently rebuilds its tools with Longreach LLVM and checks the ABI of its
-complete Debian package.
+and `libc.so.6`. The only optional direct dependency is `libm.so.6`. The build
+checks all versioned imports against glibc 2.17 with readelf. CI runs both
+assembler/linker pairs on synthetic inputs in the builder and in pinned Ubuntu
+22.04 and Debian 12 images with networking disabled. Studio independently
+rebuilds its tools with Longreach LLVM and checks the ABI of its complete Debian
+package.
 
 Windows x64 programs use MinGW-w64 and static linking without timestamps. The
 Dockerfile pins Debian bookworm-slim and a dated package snapshot. The manifest

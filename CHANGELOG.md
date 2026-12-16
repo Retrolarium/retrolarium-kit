@@ -3,7 +3,8 @@
 ## 0.6.0 — Unreleased
 
 - Link Linux x86_64 assemblers dynamically against glibc and check that they
-  require no version newer than 2.17.
+  require no version newer than 2.17. Restrict direct dependencies to libc and
+  optional libm. Run reference builds on Ubuntu 22.04 and Debian 12 in CI.
 
 - Leave byte-identical source refreshes unchanged instead of rotating another
   complete backup. Preserve distinct earlier edits and interrupted swaps.
