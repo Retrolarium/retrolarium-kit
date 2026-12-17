@@ -15,7 +15,8 @@ class IncrementalBuildTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
-        self.project = Path(self.directory.name)
+        # Match load_studio_project even when Windows supplies an 8.3 TEMP path.
+        self.project = Path(self.directory.name).resolve()
         self.snapshot = self.project / content.SOURCE_DIRECTORY
         self.snapshot.mkdir()
         self.modules = tuple(SimpleNamespace(DOCUMENT=f"{name}.json") for name in ("first", "second"))
