@@ -17,8 +17,8 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-import subprocess
 
+from retrolarium_kit.core.git_index import list_files
 from retrolarium_kit.core.lint.issues import Issue, write_text
 
 TEXT_SUFFIXES = frozenset({".asm", ".cfg", ".inc", ".java", ".json", ".lua", ".md", ".mk", ".py", ".s", ".txt"})
@@ -35,12 +35,7 @@ def _skipped(relative: Path, skip: tuple[tuple[str, ...], ...]) -> bool:
 
 def _candidates(root: Path) -> list[Path]:
     if (root / ".git").exists():
-        listed = subprocess.run(
-            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-            cwd=root,
-            capture_output=True,
-            check=False,
-        )
+        listed = list_files(root, include_untracked=True)
         if listed.returncode == 0:
             return [root / os.fsdecode(raw) for raw in listed.stdout.split(b"\0") if raw]
     return list(root.rglob("*"))

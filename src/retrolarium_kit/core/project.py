@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import subprocess
 import sys
@@ -199,23 +199,66 @@ def _project_relative_path(project_directory: Path, value: object, name: str) ->
     return path, relative
 
 
+def _check_linker_outputs(linker: Path, project_directory: Path) -> None:
+    """Check ld65 output names, including quoted names and the empty discard file."""
+    try:
+        config = linker.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError) as exc:
+        raise ProjectError(f"cannot read ld65 configuration {linker}: {exc}") from exc
+    # Keep strings whole. A # in a quoted filename does not start a comment.
+    tokens = [
+        token
+        for token in re.findall(r'#[^\n]*|"[^"\n]*"|%O|[a-zA-Z_][a-zA-Z_0-9]*|\S', config)
+        if not token.startswith("#")
+    ]
+    root = project_directory.resolve()
+    section = ""
+    for index, token in enumerate(tokens):
+        if token == "{":
+            section = tokens[index - 1].lower()
+        elif token == "}":
+            section = ""
+        elif (token.lower() == "file" and section == "memory" and tokens[index + 1 : index + 2] != [":"]) or (
+            section == "files" and tokens[index + 1 : index + 2] == [":"]
+        ):
+            value = index if section == "files" else index + 1
+            if tokens[value : value + 1] == ["="]:
+                value += 1
+            name = tokens[value] if value < len(tokens) else ""
+            if name in ("%O", '"%O"', '""'):
+                continue
+            if len(name) < 2 or not name.startswith('"') or not name.endswith('"'):
+                raise ProjectError("ld65 file must be %O or a quoted project-relative path")
+            relative = name[1:-1]
+            if (
+                PureWindowsPath(relative).anchor
+                or "%" in relative
+                or "\\" in relative
+                or not (root / relative).resolve().is_relative_to(root)
+            ):
+                raise ProjectError(f"ld65 file must stay in the project directory: {relative}")
+
+
 def _ca65_build(
     operation: dict[str, Any],
     project_directory: Path,
     output: Path,
     suite: ResolvedToolchain,
 ) -> None:
+    if not output.resolve().is_relative_to(project_directory.resolve()):
+        raise ProjectError("ld65 output must stay in the project directory")
     source, source_relative = _project_relative_path(project_directory, operation.get("source"), "ca65 source")
     linker, linker_relative = _project_relative_path(project_directory, operation.get("linker_config"), "linker config")
     object_file, object_relative = _project_relative_path(project_directory, operation.get("object"), "object output")
     map_file, map_relative = _project_relative_path(project_directory, operation.get("map"), "map output")
+    if not source.is_file() or not linker.is_file():
+        raise ProjectError("ca65 recipe input is missing")
+    _check_linker_outputs(linker, project_directory)
     debug_relative = None
     if operation.get("debug") is not None:
         debug_file, debug_relative = _project_relative_path(project_directory, operation["debug"], "debug output")
         debug_file.parent.mkdir(parents=True, exist_ok=True)
         debug_file.unlink(missing_ok=True)
-    if not source.is_file() or not linker.is_file():
-        raise ProjectError("ca65 recipe input is missing")
     object_file.parent.mkdir(parents=True, exist_ok=True)
     map_file.parent.mkdir(parents=True, exist_ok=True)
     output.parent.mkdir(parents=True, exist_ok=True)

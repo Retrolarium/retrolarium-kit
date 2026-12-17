@@ -183,7 +183,7 @@ class FetchTests(unittest.TestCase):
         )
         self.assertEqual(f"https://example.invalid/lab/probe_src/tree/{COMMIT}", marker["url"])
         self.assertEqual(
-            {"scripts/build/__init__.py", "scripts/split.py"},
+            {"probe.rlj", "scripts/build/__init__.py", "scripts/split.py"},
             set(marker["scripts"]),
         )
         self.assertEqual(
@@ -545,7 +545,7 @@ class ScriptVerificationTests(unittest.TestCase):
             commit=COMMIT,
             content_sha256="0" * 64,
             url=f"https://example.invalid/lab/probe_src/tree/{COMMIT}",
-            expected_scripts=repository_trust.script_files(self.root),
+            expected_scripts=repository_trust.script_files(self.root, ["probe.rlj"]),
         )
         # The user agreed to run this download's scripts.
         environment = mock.patch.dict(
@@ -566,6 +566,13 @@ class ScriptVerificationTests(unittest.TestCase):
         ) as run:
             repository._run(self.descriptor, ["scripts/split.py"], self.root / "image.bin")
         return run
+
+    def test_changed_descriptor_stops_split_before_the_process_starts(self) -> None:
+        self.descriptor.path.write_text('[split]\ncommand = ["scripts/split.py", "other"]\n', encoding="utf-8")
+        with mock.patch.object(repository.subprocess, "run") as run:
+            with self.assertRaisesRegex(RepositoryTrustError, "probe.rlj changed"):
+                repository._run(self.descriptor, ["scripts/split.py"], self.root / "image.bin")
+            run.assert_not_called()
 
     def test_an_unchanged_script_of_a_verified_download_runs(self) -> None:
         # Edited documents, ROM copies and the kit's own folders do not count.
@@ -664,7 +671,7 @@ class ScriptVerificationTests(unittest.TestCase):
             commit=COMMIT,
             content_sha256=marker["content_sha256"],
             url=marker["url"],
-            expected_scripts=repository_trust.script_files(self.root),
+            expected_scripts=repository_trust.script_files(self.root, ["probe.rlj"]),
         )
         staged = self.root / "build/content/src"
         staged.mkdir(parents=True)

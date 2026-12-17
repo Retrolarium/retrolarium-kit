@@ -20,7 +20,9 @@ import subprocess
 import tempfile
 import time
 
+from retrolarium_core.host import which_on_path
 from retrolarium_core.megadrive import stamp_cartridge_checksum
+from retrolarium_kit.core.git_index import list_files
 from retrolarium_kit.core import source_snapshot
 from retrolarium_kit.core.build_toolchains import BuildToolchainError, materialize_build_toolchain
 from retrolarium_kit.core.errors import KitError
@@ -90,12 +92,7 @@ def _source_names(source_root: Path) -> list[str]:
             for path in (source_root / top).rglob("*")
             if path.is_file() and path.suffix != ".bin" and "__pycache__" not in path.parts
         )
-    result = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--", *SOURCE_PATHS],
-        cwd=source_root,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    result = list_files(source_root, SOURCE_PATHS)
     if result.returncode:
         raise FlickyContentError("Flicky source must be a readable Git checkout")
     return [os.fsdecode(raw) for raw in result.stdout.split(b"\0") if raw]
@@ -416,7 +413,7 @@ def build_flicky_source_snapshot(
     selected_writer = (
         native_writer
         or os.environ.get("RETROLARIUM_FLICKY_LEVEL_WRITER")
-        or shutil.which("retrolarium-flicky-level-writer")
+        or which_on_path("retrolarium-flicky-level-writer")
     )
     if not selected_writer:
         raise FlickyContentError(

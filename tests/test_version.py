@@ -10,6 +10,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseVersionTests(unittest.TestCase):
+    def test_actions_and_the_package_use_the_same_core(self):
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        pin = (ROOT / ".github/core-ref").read_text(encoding="utf-8").strip()
+        self.assertIn(
+            f"retrolarium-core @ git+https://github.com/Retrolarium/retrolarium-core@{pin}", project["dependencies"]
+        )
+
     def test_package_metadata_and_changelog_agree(self):
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
         module = ROOT / "src" / project["name"].replace("-", "_") / "__init__.py"

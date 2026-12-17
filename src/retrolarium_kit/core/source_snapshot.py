@@ -25,12 +25,12 @@ import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import shutil
 import stat
-import subprocess
 import tempfile
 import time
 from typing import Callable, Iterable
 import uuid
 
+from retrolarium_kit.core.git_index import list_files
 from retrolarium_kit.core.file_io import atomic_write
 from retrolarium_kit.core.errors import KitError
 
@@ -66,12 +66,7 @@ def tracked_files(source_root: Path, folders: Iterable[str]) -> list[str]:
     Python caches."""
     folders = list(folders)
     if (source_root / ".git").exists():
-        result = subprocess.run(
-            ["git", "ls-files", "-z", "--cached", "--", *folders],
-            cwd=source_root,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
+        result = list_files(source_root, folders)
         if result.returncode:
             raise SnapshotError(f"{source_root} is not a readable Git checkout")
         names = [os.fsdecode(raw) for raw in result.stdout.split(b"\0") if raw]

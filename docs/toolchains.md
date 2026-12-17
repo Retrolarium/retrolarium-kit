@@ -101,17 +101,17 @@ python tools/check_toolchain_payloads.py --host linux-x86_64
 python tools/package_kit.py --host linux-x86_64 --out build/wheels
 ```
 
-The packaging environment needs setuptools and wheel. Supported host values are
-`windows-x86_64`, `windows-x86`, `linux-x86_64` and `macos-x86_64`. Each wheel
-carries only that host's manifest entries, executables and corresponding
-sources; its platform tag prevents installation on a different host. The
-original source checkout and complete four-host manifest are unchanged. Direct
-`python -m build` collects every materialized payload and is unsuitable for
-distributing these host-specific packages. With no `--host`, the payload checker
-audits the four planned release hosts; `--all-hosts` explicitly audits every
-host declared in the manifest, including future development-only hosts. Package
-identity checks do not replace runtime or licensing acceptance on the target
-operating system.
+The packaging environment needs setuptools 77 or later and wheel. Supported host
+values are `windows-x86_64`, `windows-x86`, `linux-x86_64` and `macos-x86_64`.
+Each wheel carries only that host's manifest entries, executables and
+corresponding sources; its platform tag prevents installation on a different
+host. The original source checkout and complete four-host manifest are
+unchanged. Direct `python -m build` collects every materialized payload and is
+unsuitable for distributing these host-specific packages. With no `--host`, the
+payload checker audits the four planned release hosts; `--all-hosts` explicitly
+audits every host declared in the manifest, including future development-only
+hosts. Package identity checks do not replace runtime or licensing acceptance on
+the target operating system.
 
 Studio packages use the same staging operation without building a wheel:
 
@@ -216,6 +216,11 @@ wheel installation. A cache entry is accepted only after all files match the
 manifest.
 
 ## Native project build boundary
+
+Review third-party sources before assembly. Directives such as `.incbin` and
+`binclude` can include any file readable by the user in the resulting ROM. On
+Windows, standalone ASL builds without Studio's UTF-8 argument adapter may
+require paths representable in the active ANSI code page.
 
 Generated NES and SNES manifests select the fixed `ca65-ld65-v1` recipe;
 generated Mega Drive manifests select `asl-p2bin-v1`. `rltool project build`

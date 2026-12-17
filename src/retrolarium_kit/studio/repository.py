@@ -45,6 +45,7 @@ import tomllib
 from typing import Any, Mapping
 from importlib import resources
 
+from retrolarium_kit.core.git_index import list_files
 from retrolarium_kit.core.authoring import AuthoringError
 from retrolarium_kit.core.file_io import atomic_write
 from retrolarium_kit.core.errors import BUILD_TIMEOUT, KitError
@@ -95,6 +96,7 @@ class GameDescriptor:
     split: Mapping[str, Any] | None
     workspace: Mapping[str, Any]
     source_mode: str = "rom"
+    descriptor_sha256: str | None = None
 
     def revision(self, revision_id: str) -> Revision:
         for revision in self.revisions:
@@ -155,7 +157,8 @@ def is_descriptor(path: Path) -> bool:
 def load_descriptor(path: Path) -> GameDescriptor:
     path = path.resolve()
     try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        payload = path.read_bytes()
+        raw = tomllib.loads(payload.decode("utf-8"))
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
         raise GameRepositoryError(f"cannot read {path.name}: {exc}") from exc
     if raw.get("schema") != SCHEMA or raw.get("schema_version") != SCHEMA_VERSION:
@@ -253,6 +256,7 @@ def load_descriptor(path: Path) -> GameDescriptor:
         split,
         workspace,
         built_from_source.mode if built_from_source else "rom",
+        hashlib.sha256(payload).hexdigest(),
     )
 
 
@@ -446,7 +450,10 @@ def _run(descriptor: GameDescriptor, command: list[str], rom: Path) -> subproces
     # Only the scripts of the download the kit verified, unchanged, and only
     # with the user's consent.
     ensure_repository_verified(descriptor.root)
-    repository_trust.authorize_scripts(descriptor.root, [arguments[0]])
+    marker = repository_trust.authorize_scripts(descriptor.root, [arguments[0]])
+    if marker is not None and descriptor.descriptor_sha256 is not None:
+        if marker["scripts"].get(descriptor.path.name) != descriptor.descriptor_sha256:
+            raise repository_trust.RepositoryTrustError("the loaded game descriptor differs from the verified download")
     # Bounded: a script that hangs must not hold the Studio's task queue.
     try:
         return subprocess.run(
@@ -740,9 +747,7 @@ _UNTRACKED = frozenset({".git", WORKSPACE_DIRECTORY, HACK_DIRECTORY, "build", "_
 
 def _repository_files(root: Path) -> list[str]:
     if (root / ".git").exists():
-        result = subprocess.run(
-            ["git", "ls-files", "-z", "--cached"], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-        )
+        result = list_files(root)
         if result.returncode:
             raise GameRepositoryError(f"cannot list the files of {root}: {result.stderr.decode(errors='replace')}")
         return [os.fsdecode(raw) for raw in result.stdout.split(b"\0") if raw]
@@ -1127,7 +1132,8 @@ def _reverify(game_id: str, catalog: Mapping[str, Any], entry: Mapping[str, Any]
     Changed scripts are remembered, so later builds refuse them at once; a
     failed download is not, so the next build tries again."""
     repository_trust.clear_bytecode_caches(target)
-    scripts = repository_trust.scripts_digest(repository_trust.script_files(target))
+    descriptor = [entry["descriptor"]]
+    scripts = repository_trust.scripts_digest(repository_trust.script_files(target, descriptor))
     reason = _refusal(target, entry, scripts)
     if reason is not None:
         raise GameRepositoryError(reason)
@@ -1145,8 +1151,8 @@ def _reverify(game_id: str, catalog: Mapping[str, Any], entry: Mapping[str, Any]
             ) from exc
         if repository_trust.tree_digest(root) != entry["content_sha256"]:
             raise GameRepositoryError(f"the content of {entry['repository']} does not match the catalog")
-        expected_scripts = repository_trust.script_files(root)
-        if expected_scripts != repository_trust.script_files(target):
+        expected_scripts = repository_trust.script_files(root, descriptor)
+        if expected_scripts != repository_trust.script_files(target, descriptor):
             reason = f"the scripts in {target} are not those of {entry['repository']} at {entry['commit'][:12]}"
             _record_refusal(target, entry, scripts, reason)
             raise GameRepositoryError(reason)
@@ -1224,7 +1230,7 @@ def fetch_repository(game_id: str, games: Path, *, source: str | None = None) ->
         if not (root / entry["descriptor"]).is_file():
             raise GameRepositoryError(f"the archive has no {entry['descriptor']} at its top")
         verified = repository_trust.tree_digest(root) == entry["content_sha256"]
-        expected_scripts = repository_trust.script_files(root) if verified else {}
+        expected_scripts = repository_trust.script_files(root, [entry["descriptor"]]) if verified else {}
         if not verified:
             overridden = source is not None or bool(os.environ.get("RETROLARIUM_GAMES_SOURCE"))
             if not (overridden and repository_trust.unverified_allowed()):

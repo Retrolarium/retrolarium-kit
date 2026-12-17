@@ -5,7 +5,7 @@ The kit's repository catalog (core/profiles/repositories.json) pins every
 game to a commit and to the digest of the archive's content (tree_digest).
 A download whose content does not match is refused. A verified download
 gets a record in the user's data directory, bound to its canonical root,
-the catalog identity and the digest of every script file in it. A marker
+the catalog identity and the digests of its descriptor and scripts. A marker
 inside a project is never evidence of verification.
 
 The user edits files of a downloaded repository (the documents, the ROM
@@ -308,6 +308,9 @@ def read_marker(root: Path) -> dict[str, Any] | None:
         return None
     if document["url"] != catalog.repository_url(entries, entry):
         return None
+    # Older records must go through comparison with the pinned archive again.
+    if entry["descriptor"] not in document["scripts"]:
+        return None
     return document
 
 
@@ -341,8 +344,14 @@ def verify_scripts(base: Path, executed: Iterable[str] = ()) -> dict[str, Any] |
             )
         print(f"warning: running scripts of the unverified repository {base}", file=sys.stderr)
         return None
-    _root, marker = found
+    root, marker = found
     listed = marker["scripts"]
+    # A snapshot lives below the download, but its commands come from the
+    # descriptor at the root of the verified game.
+    name = catalog.repository_catalog()["games"][marker["game"]]["descriptor"]
+    descriptor = root / name
+    if descriptor.is_symlink() or not descriptor.is_file() or _sha256(descriptor) != listed[name]:
+        raise RepositoryTrustError(f"{name} changed since the kit downloaded {marker['repository']}, so no script runs")
     for name, digest in script_files(base, executed).items():
         if name not in listed:
             raise RepositoryTrustError(

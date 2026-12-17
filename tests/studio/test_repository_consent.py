@@ -44,6 +44,7 @@ class ConsentFixture(unittest.TestCase):
         (self.root / "scripts").mkdir(parents=True)
         (self.root / "scripts" / "check.py").write_text(CHECK, encoding="utf-8")
         (self.root / "scripts" / "split.py").write_text(SPLIT, encoding="utf-8")
+        (self.root / "probe.rlj").write_text('schema = "retrolarium.game"\n', encoding="utf-8")
         self.image = b"synthetic cartridge"
         (self.root / "image.bin").write_bytes(self.image)
         revision = repository.Revision("base", "Base", "image.bin", hashlib.sha256(self.image).hexdigest())
@@ -61,7 +62,14 @@ class ConsentFixture(unittest.TestCase):
         self.environment({repository_trust.VERIFIED_HOME_VARIABLE: str(Path(folder.name) / "verified")})
         catalog = {
             "organization": "https://github.com/ExampleLab",
-            "games": {"probe": {"repository": "probe_src", "commit": COMMIT, "content_sha256": CONTENT}},
+            "games": {
+                "probe": {
+                    "repository": "probe_src",
+                    "descriptor": "probe.rlj",
+                    "commit": COMMIT,
+                    "content_sha256": CONTENT,
+                }
+            },
         }
         patcher = mock.patch.object(repository_trust.catalog, "repository_catalog", return_value=catalog)
         patcher.start()
@@ -73,7 +81,7 @@ class ConsentFixture(unittest.TestCase):
             commit=COMMIT,
             content_sha256=CONTENT,
             url=f"https://github.com/ExampleLab/probe_src/tree/{COMMIT}",
-            expected_scripts=repository_trust.script_files(self.root),
+            expected_scripts=repository_trust.script_files(self.root, ["probe.rlj"]),
         )
         self.environment({"RETROLARIUM_UNVERIFIED_GAMES": "", "RETROLARIUM_ALLOW_REPOSITORY_SCRIPTS": ""})
 
@@ -242,7 +250,7 @@ class SplitStatusMarkerTests(ConsentFixture):
             commit=COMMIT,
             content_sha256=CONTENT,
             url=f"https://github.com/ExampleLab/probe_src/tree/{COMMIT}",
-            expected_scripts=repository_trust.script_files(self.root),
+            expected_scripts=repository_trust.script_files(self.root, ["probe.rlj"]),
         )
         self.assertEqual("failed", repository._split_status(self.descriptor, run=True)["status"])
         self.assertFalse(self.marker.exists())

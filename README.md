@@ -209,9 +209,10 @@ deadline are refused. A verified download gets a record outside the project:
 `%LOCALAPPDATA%/Retrolarium/Kit/verified` on Windows, or
 `$XDG_DATA_HOME/retrolarium/kit/verified` (default `~/.local/share/...`) on
 POSIX. `RETROLARIUM_VERIFIED_HOME` selects a different data directory for tests.
-Records name the canonical root, current catalog identity and the hashes of all
-files Python could run (including bytecode, extension libraries and import
-archives). A `.retrolarium-verified` inside a project is never trusted.
+Records name the canonical root, current catalog identity and the hash of the
+game descriptor together with the hashes of all files Python could run
+(including bytecode, extension libraries and import archives). A
+`.retrolarium-verified` inside a project is never trusted.
 
 Projects from older versions and projects moved to another folder need one
 comparison with the pinned archive before running scripts. An offline attempt

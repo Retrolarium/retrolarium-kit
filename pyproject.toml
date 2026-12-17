@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,12 +8,10 @@ version = "0.6.0"
 description = "Game resource codecs, project builds and Studio services for Retrolarium"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "GPL-3.0-or-later" }
-classifiers = [
-  "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
-]
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 dependencies = [
-  "retrolarium-core @ git+https://github.com/Retrolarium/retrolarium-core@56d1c1862aad7f4fb275f466c76d97b735be84ee",
+  "retrolarium-core @ git+https://github.com/Retrolarium/retrolarium-core@bc7983c52fba51b9f57bb938150439cc9746450f",
 ]
 
 [project.scripts]

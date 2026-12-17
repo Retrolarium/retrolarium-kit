@@ -9,7 +9,6 @@ from collections.abc import Mapping
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 from typing import Any
@@ -21,6 +20,7 @@ from retrolarium_kit.games.flicky.content import (
     FlickyContentError,
 )
 from retrolarium_core.fds import FdsError, parse_fds_side
+from retrolarium_core.host import which_on_path
 from retrolarium_kit.core.project import (
     launch_image_plan,
     launch_image_smoke,
@@ -566,7 +566,7 @@ def studio_alien_soldier_sound_preview(
 def ymfm_renderer() -> Path:
     """The studio's YM2612 renderer (retrolarium-ymfm-renderer): from
     RETROLARIUM_YMFM_RENDERER, which the studio sets, or the PATH."""
-    found = os.environ.get("RETROLARIUM_YMFM_RENDERER") or shutil.which("retrolarium-ymfm-renderer")
+    found = os.environ.get("RETROLARIUM_YMFM_RENDERER") or which_on_path("retrolarium-ymfm-renderer")
     if not found or not Path(found).is_file():
         raise StudioProjectError(
             "the YMFM renderer is missing: set RETROLARIUM_YMFM_RENDERER to the studio's "
