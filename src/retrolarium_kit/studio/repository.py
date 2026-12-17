@@ -46,6 +46,7 @@ from typing import Any, Mapping
 from importlib import resources
 
 from retrolarium_kit.core.authoring import AuthoringError
+from retrolarium_kit.core.file_io import atomic_write
 from retrolarium_kit.core.errors import BUILD_TIMEOUT, KitError
 from retrolarium_kit.core import repository_trust, source_snapshot
 from retrolarium_kit.core.self_command import child_environment
@@ -692,7 +693,7 @@ def prepare_revision(descriptor: GameDescriptor, revision_id: str, *, rom: Path 
                 _add_new_resources(path, pristine)
                 continue
             path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(pristine, path)
+            atomic_write(path, pristine.read_bytes())
             created.append(f"{HACK_DIRECTORY}/{revision.id}/{document}")
         stamp_file.parent.mkdir(parents=True, exist_ok=True)
         stamp_file.write_text(stamp, encoding="utf-8", newline="\n")
@@ -727,7 +728,7 @@ def reset_revision(descriptor: GameDescriptor, revision_id: str) -> dict[str, ob
         if path.is_file() and path.read_bytes() == pristine.read_bytes():
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(pristine, path)
+        atomic_write(path, pristine.read_bytes())
         restored.append(document)
     return {"status": "reset", "revision": revision.id, "label": revision.label, "restored_documents": restored}
 
@@ -961,7 +962,7 @@ def _prepare_source(
         pristine = original / document
         if not pristine.is_file():
             pristine.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(snapshot / document, pristine)
+            atomic_write(pristine, (snapshot / document).read_bytes())
     return created
 
 

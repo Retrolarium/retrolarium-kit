@@ -220,6 +220,18 @@ class PayloadUpgradeTests(unittest.TestCase):
     def write_original(self, payloads: list[dict]) -> None:
         self.original.write_text(json.dumps({"schema": "s", "payloads": payloads}), encoding="utf-8")
 
+    def test_workspace_replaces_existing_document_atomically(self) -> None:
+        from unittest.mock import patch
+        from retrolarium_kit.games.alien_soldier import workspace
+
+        self.write_original([])
+        previous = self.original.read_bytes()
+        with patch("retrolarium_kit.core.file_io.os.replace", side_effect=OSError("interrupted")):
+            with self.assertRaises(OSError):
+                workspace.write({"maps.json": self.exported}, self.folder)
+        self.assertEqual(self.original.read_bytes(), previous)
+        self.assertEqual(list(self.folder.iterdir()), [self.original])
+
     def test_an_unedited_payload_goes_and_a_new_one_comes(self) -> None:
         self.write_original([{"label": "A", "v": 1}, {"label": "B", "v": 2}])
         mine = {"schema": "s", "payloads": [{"label": "A", "v": 9}, {"label": "B", "v": 2}]}

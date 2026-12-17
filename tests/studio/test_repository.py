@@ -151,6 +151,23 @@ class IpsTests(unittest.TestCase):
         with self.assertRaises(GameRepositoryError):
             ips_patch(bytes(4), bytes(2))
 
+    def test_patch_preserves_project_and_rom_inputs(self) -> None:
+        from retrolarium_kit.cli import main
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            project = root / "game.rlj"
+            project.write_text(
+                '[project]\nprofile="rom.v1"\n[source]\noriginal="base.bin"\nrom="edited.bin"\n', encoding="utf-8"
+            )
+            (root / "base.bin").write_bytes(b"base")
+            (root / "edited.bin").write_bytes(b"edit")
+            inputs = {path: path.read_bytes() for path in root.iterdir()}
+            for path, data in inputs.items():
+                with self.subTest(path=path), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(main(["studio", "patch", str(project), "--output", str(path)]), 1)
+                    self.assertEqual(path.read_bytes(), data)
+
     def test_a_rom_opened_as_it_is_patches_without_a_build(self) -> None:
         from retrolarium_kit.cli import main
         from retrolarium_kit.studio.project import rom_as_is

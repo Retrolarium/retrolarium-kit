@@ -31,6 +31,7 @@ import time
 from typing import Callable, Iterable
 import uuid
 
+from retrolarium_kit.core.file_io import atomic_write
 from retrolarium_kit.core.errors import KitError
 
 
@@ -346,7 +347,7 @@ def refresh(
         replace(snapshot, fresh)
         for relative, data in baselines.items():
             (original / relative).parent.mkdir(parents=True, exist_ok=True)
-            (original / relative).write_bytes(data)
+            atomic_write(original / relative, data)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return carried

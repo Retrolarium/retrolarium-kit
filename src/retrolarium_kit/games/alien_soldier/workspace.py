@@ -21,6 +21,7 @@ import shutil
 import tempfile
 from typing import Any, Mapping
 
+from retrolarium_kit.core.file_io import atomic_write
 from retrolarium_kit.core.errors import KitError
 from retrolarium_kit.core.game_names import PATH as NAMES_PATH
 from retrolarium_kit.games.alien_soldier import (
@@ -123,11 +124,7 @@ def write(documents: Mapping[str, Mapping[str, Any]], folder: Path) -> list[str]
     for relative, document in documents.items():
         path = Path(folder) / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(document, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+        atomic_write(path, (json.dumps(document, ensure_ascii=False) + "\n").encode("utf-8"))
         written.append(relative)
     return written
 

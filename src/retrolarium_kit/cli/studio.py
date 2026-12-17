@@ -185,22 +185,37 @@ def command_studio_fds_bios(args: argparse.Namespace) -> None:
 
 
 def command_studio_patch(args: argparse.Namespace) -> None:
+    from retrolarium_kit.core.file_io import atomic_write
     from retrolarium_kit.studio.create import _project_source
-    from retrolarium_kit.studio.project import build_studio_project, load_studio_project, rom_as_is
+    from retrolarium_kit.studio.project import StudioProjectError, build_studio_project, load_studio_project, rom_as_is
     from retrolarium_kit.studio.repository import ips_patch
 
+    output = args.output.resolve()
+
+    def protect(*paths: Path) -> None:
+        for path in paths:
+            if output == path.resolve() or (output.exists() and path.exists() and output.samefile(path)):
+                raise StudioProjectError(f"IPS output must not overwrite {path}")
+
+    protect(args.project)
     as_is = rom_as_is(args.project)
     if as_is is not None:
-        # A ROM the Studio opened as it is: edited in place, nothing to build.
-        original, edited = (path.read_bytes() for path in as_is)
+        original_path, edited_path = as_is
     else:
+        inspection = load_studio_project(args.project)
+        root = Path(inspection["project_root"])
+        protect(*(Path(tab["document_path"]) for tab in inspection["workspace"]["tabs"] if tab["document_path"]))
+        source = inspection["source"]
+        protect(*(Path(value) for key, value in source.items() if key.endswith("_path")))
+        if "manifest_path" in source and output.is_relative_to(Path(source["manifest_path"]).parent):
+            raise StudioProjectError("IPS output must be outside the source snapshot")
         report = build_studio_project(args.project)
-        root = Path(load_studio_project(args.project)["project_root"])
-        original = _project_source(load_studio_project(args.project)).read_bytes()
-        edited = (root / report["artifact"]["path"]).read_bytes()
+        original_path = _project_source(inspection)
+        edited_path = root / report["artifact"]["path"]
+    protect(original_path, edited_path)
+    original, edited = original_path.read_bytes(), edited_path.read_bytes()
     payload = ips_patch(original, edited)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_bytes(payload)
+    atomic_write(output, payload)
     print_json(
         {
             "schema": "retrolarium.patch",

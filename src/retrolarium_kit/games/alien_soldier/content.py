@@ -19,6 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from retrolarium_kit.core import assets, source_snapshot
+from retrolarium_kit.core.file_io import atomic_write
 from retrolarium_kit.core.errors import KitError
 from retrolarium_kit.core.game_names import GameNames
 from retrolarium_kit.games.alien_soldier import reader_catalog, workspace
@@ -107,11 +108,7 @@ def _follow_payloads(mine: dict, exported: dict, original: Path) -> dict | None:
     fresh = {item["label"]: item for item in exported["payloads"]}
     if original.is_file():
         before["payloads"] = [old.get(label, fresh[label]) for label in labels]
-        original.write_text(
-            json.dumps(before, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+        atomic_write(original, (json.dumps(before, ensure_ascii=False) + "\n").encode("utf-8"))
     return {**mine, "payloads": [ours.get(label, fresh[label]) for label in labels]}
 
 
@@ -134,11 +131,7 @@ def _follow_derived(
     if original.is_file():
         before = json.loads(original.read_text(encoding="utf-8"))
         if (after := followed(before)) != before:
-            original.write_text(
-                json.dumps(after, ensure_ascii=False) + "\n",
-                encoding="utf-8",
-                newline="\n",
-            )
+            atomic_write(original, (json.dumps(after, ensure_ascii=False) + "\n").encode("utf-8"))
     after = followed(mine)
     return None if after == mine else after
 
