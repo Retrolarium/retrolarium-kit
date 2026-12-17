@@ -330,7 +330,8 @@ def build(project_root: Path, **_: object) -> dict[str, object]:
         payload = (snapshot / ROM_NAME).read_bytes()
         profile, revision = recognize_revision(payload, [load_game_profile(_profile(snapshot))])
         document_path = snapshot / DOCUMENT
-        document = parse_resource_document(json.loads(document_path.read_text(encoding="utf-8")), profile, revision)
+        document_bytes = document_path.read_bytes()
+        document = parse_resource_document(json.loads(document_bytes.decode("utf-8")), profile, revision)
         resource_image, details = build_resources(payload, document, profile, revision)
         rebuilt = _merge_resource_edits(assembled, payload, resource_image)
         atomic_write(output, rebuilt, durable=False)
@@ -350,7 +351,7 @@ def build(project_root: Path, **_: object) -> dict[str, object]:
             "size": output.stat().st_size,
             "sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
             "source_sha256": record["rom_sha256"],
-            "documents": {DOCUMENT: hashlib.sha256((snapshot / DOCUMENT).read_bytes()).hexdigest()},
+            "documents": {DOCUMENT: hashlib.sha256(document_bytes).hexdigest()},
             "changed": [
                 "graphics",
                 "levels",

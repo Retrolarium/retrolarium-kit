@@ -753,10 +753,10 @@ def _validate_editor_documents(inspection: Mapping[str, Any]) -> list[dict[str, 
             hashes = game.validate(root)
         except game.errors as exc:
             raise StudioProjectError(str(exc)) from exc
-        by_path = {f"{game.directory}/{relative}": digest for relative, digest in hashes.items()}
+        _check_source_tabs(inspection, game)
         return [
-            {"status": "valid", "document": str(document), "sha256": by_path[_portable(document, root)]}
-            for document in _unique_editor_documents(inspection)
+            {"status": "valid", "document": str(root / game.directory / relative), "sha256": digest}
+            for relative, digest in hashes.items()
         ]
     documents = []
     for document_path in _unique_editor_documents(inspection):
@@ -836,6 +836,28 @@ def _validate_container(path: Path, platform: str, *, rom_mode: bool = False) ->
         raise StudioProjectError(f"unsupported Studio platform: {platform}")
 
 
+def _check_source_tabs(inspection: Mapping[str, Any], game: SourceGame) -> None:
+    root = Path(inspection["project_root"])
+    documents = {root / game.directory / name for name in game.documents()}
+    for path in _unique_editor_documents(inspection):
+        if path not in documents:
+            raise StudioProjectError(f"source builder does not use this tab document: {path}")
+
+
+def _publish_build(inspection: Mapping[str, Any], report: dict[str, Any]) -> dict[str, Any]:
+    """Never bind an earlier artifact to files saved while the builder was running."""
+    root = Path(inspection["project_root"])
+    inputs = {root / item["path"]: item["sha256"] for item in report["documents"]}
+    inputs[Path(inspection["project_file"])] = report["project"]["sha256"]
+    if "manifest_path" in inspection["source"]:
+        inputs[Path(inspection["source"]["manifest_path"])] = report["snapshot_sha256"]
+    for path, digest in inputs.items():
+        if sha256_file(path) != digest:
+            raise StudioProjectError(f"{path} changed during the build; build again")
+    write_document(root / "build" / "studio-build-result.json", report)
+    return report
+
+
 def build_studio_project(
     path: Path,
     *,
@@ -845,12 +867,15 @@ def build_studio_project(
 ) -> dict[str, Any]:
     """Build the exact source project, then transactionally apply typed resources."""
 
+    project_digest = sha256_file(path)
     inspection = load_studio_project(path)
     _require_declared_operation(inspection, "build")
     game = _source_game(inspection)
     if game is not None:
         # Source builders validate their staging copy; avoid applying every writer twice.
-        return _build_source_project(inspection, game, flicky_level_writer)
+        return _build_source_project(inspection, game, project_digest, flicky_level_writer)
+    editor_documents = _unique_editor_documents(inspection)
+    hashes = {document: sha256_file(document) for document in editor_documents}
     _validate_editor_documents(inspection)
     if flicky_level_writer is not None:
         raise StudioProjectError("--flicky-level-writer requires a Flicky project")
@@ -882,7 +907,6 @@ def build_studio_project(
     if not output.is_relative_to(root.resolve()):
         raise StudioProjectError("Studio build output escapes the project directory")
 
-    editor_documents = _unique_editor_documents(inspection)
     authoring_documents = [
         document for document in editor_documents if _document_schema(document) in _AUTHORING_SCHEMAS
     ]
@@ -916,14 +940,14 @@ def build_studio_project(
         "status": "built",
         "project": {
             "path": Path(inspection["project_file"]).name,
-            "sha256": sha256_file(Path(inspection["project_file"])),
+            "sha256": project_digest,
         },
         "source_sha256": inspection["source"]["sha256"],
         "base": base_build["artifact"],
         "documents": [
             {
                 "path": _portable(document, root),
-                "sha256": sha256_file(document),
+                "sha256": hashes[document],
             }
             for document in editor_documents
         ],
@@ -936,8 +960,7 @@ def build_studio_project(
     }
     if expansion is not None:
         report["expansion"] = expansion
-    write_document(root / "build" / "studio-build-result.json", report)
-    return report
+    return _publish_build(inspection, report)
 
 
 def _expand_solomon_build(
@@ -996,15 +1019,22 @@ def _source_game(inspection: Mapping[str, Any]) -> SourceGame | None:
 def _build_source_project(
     inspection: Mapping[str, Any],
     game: SourceGame,
+    project_digest: str,
     native_writer: Path | None = None,
 ) -> dict[str, Any]:
     root = Path(inspection["project_root"])
+    _check_source_tabs(inspection, game)
+    snapshot_digest = sha256_file(Path(inspection["source"]["manifest_path"]))
     try:
         built = game.build(root, native_writer=native_writer)
     except game.errors as exc:
         raise StudioProjectError(str(exc)) from exc
     output = Path(built["artifact"])
-    editor_documents = _unique_editor_documents(inspection)
+    hashes = built["documents"]
+    if game.mode == "flicky-content":
+        hashes = {_flicky_documents()[key]: digest for key, digest in hashes.items()}
+    if set(hashes) != set(game.documents()):
+        raise StudioProjectError("source builder returned an incomplete document list")
     source_sha256 = inspection["source"]["sha256"]
     report = {
         "schema": "retrolarium.studio-build-result",
@@ -1012,13 +1042,12 @@ def _build_source_project(
         "status": "built",
         "project": {
             "path": Path(inspection["project_file"]).name,
-            "sha256": sha256_file(Path(inspection["project_file"])),
+            "sha256": project_digest,
         },
         "source_sha256": source_sha256,
         "base": {"mode": game.mode, "sha256": source_sha256},
-        "documents": [
-            {"path": _portable(document, root), "sha256": sha256_file(document)} for document in editor_documents
-        ],
+        "snapshot_sha256": snapshot_digest,
+        "documents": [{"path": f"{game.directory}/{name}", "sha256": digest} for name, digest in hashes.items()],
         "artifact": {
             "path": output.relative_to(root).as_posix(),
             "size": output.stat().st_size,
@@ -1026,8 +1055,7 @@ def _build_source_project(
         },
         "authoring": {"mode": game.mode, "documents": built["documents"]},
     }
-    write_document(root / "build" / "studio-build-result.json", report)
-    return report
+    return _publish_build(inspection, report)
 
 
 def verify_studio_project(path: Path) -> dict[str, Any]:
@@ -1055,9 +1083,21 @@ def verify_studio_project(path: Path) -> dict[str, Any]:
     if report.get("source_sha256") != inspection["source"]["sha256"]:
         differences.append("source")
 
-    expected_documents = {
-        _portable(document, root): sha256_file(document) for document in _unique_editor_documents(inspection)
-    }
+    game = _source_game(inspection)
+    if game is not None:
+        _check_source_tabs(inspection, game)
+        if report.get("snapshot_sha256") != sha256_file(Path(inspection["source"]["manifest_path"])):
+            differences.append("source-snapshot")
+        try:
+            expected_documents = {f"{game.directory}/{name}": digest for name, digest in game.validate(root).items()}
+        except game.errors:
+            if "source-snapshot" not in differences:
+                differences.append("source-snapshot")
+            expected_documents = {}
+    else:
+        expected_documents = {
+            _portable(document, root): sha256_file(document) for document in _unique_editor_documents(inspection)
+        }
     records = report.get("documents")
     built_documents: dict[str, str] = {}
     if isinstance(records, list):
@@ -1075,7 +1115,6 @@ def verify_studio_project(path: Path) -> dict[str, Any]:
     artifact_relative, artifact = _project_path(root, artifact_record.get("path"), "build result artifact.path")
     if artifact_record.get("size") != artifact.stat().st_size or artifact_record.get("sha256") != sha256_file(artifact):
         differences.append("artifact")
-    game = _source_game(inspection)
     if game is not None:
         if artifact.stat().st_size != game.image_size:
             differences.append("artifact-size")
@@ -1083,10 +1122,6 @@ def verify_studio_project(path: Path) -> dict[str, Any]:
             # Flicky's boot sums the whole image; other games' builds stamp
             # the sum their own boot code takes.
             differences.append("artifact-checksum")
-        try:
-            game.validate(root)
-        except game.errors:
-            differences.append("source-snapshot")
     else:
         if inspection["project"]["source_mode"] == "rom":
             expected_size = Path(inspection["source"]["rom_path"]).stat().st_size

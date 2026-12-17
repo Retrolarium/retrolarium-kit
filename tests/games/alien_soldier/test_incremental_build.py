@@ -54,6 +54,74 @@ class IncrementalBuildTests(unittest.TestCase):
         path = self.snapshot / content.CONTENT / f"{name}.json"
         path.write_text(json.dumps({"value": value}), encoding="utf-8")
 
+    def studio_project(self):
+        from retrolarium_kit.studio import project
+
+        path = self.project / "game.rlj"
+        path.write_text("synthetic", encoding="utf-8")
+        state = {
+            "project_file": str(path),
+            "project_root": str(self.project),
+            "project": {"id": "test", "profile": "alien-soldier.v1", "source_mode": "source", "platform": "megadrive"},
+            "source": {
+                "manifest_path": str(self.snapshot / source_snapshot.RECORD),
+                "sha256": self.record["rom_sha256"],
+            },
+            "workspace": {
+                "tabs": [
+                    {
+                        "id": "levels",
+                        "enabled": True,
+                        "document_path": str(self.snapshot / content.CONTENT / "first.json"),
+                    }
+                ]
+            },
+            "operations": {"verify": "project.verify", "build": "project.build", "validate": "project.validate"},
+        }
+        from dataclasses import replace
+
+        game = replace(project.source_game("alien-soldier.v1"), image_size=len(b"assembled source ROM"))
+        patch.object(project, "load_studio_project", return_value=state).start()
+        patch.object(project, "_source_game", return_value=game).start()
+        patch.object(project, "_validate_container").start()
+        return project, path
+
+    def test_studio_reports_all_source_inputs(self):
+        project, path = self.studio_project()
+        result = project.build_studio_project(path)
+        self.assertEqual(len(result["documents"]), 2)
+        self.assertEqual(len(project.validate_studio_project(path)["documents"]), 2)
+        self.assertEqual(project.verify_studio_project(path)["status"], "current")
+
+    def test_studio_detects_edit_outside_tab_list(self):
+        project, path = self.studio_project()
+        project.build_studio_project(path)
+        self.edit("second")
+        self.assertIn("documents", project.verify_studio_project(path)["differences"])
+
+    def test_studio_detects_updated_source_with_identical_documents(self):
+        project, path = self.studio_project()
+        project.build_studio_project(path)
+        source = self.snapshot / "source.s"
+        source.write_text("updated source", encoding="utf-8")
+        self.record["files"][source.name] = source_snapshot.sha256_file(source)
+        (self.snapshot / source_snapshot.RECORD).write_text(json.dumps(self.record), encoding="utf-8")
+        self.assertIn("source-snapshot", project.verify_studio_project(path)["differences"])
+
+    def test_studio_does_not_publish_a_report_after_a_save_during_assembly(self):
+        project, path = self.studio_project()
+        assemble = self.assemble.side_effect
+
+        def save(*args, **kwargs):
+            result = assemble(*args, **kwargs)
+            self.edit()
+            return result
+
+        self.assemble.side_effect = save
+        with self.assertRaisesRegex(project.StudioProjectError, "changed during"):
+            project.build_studio_project(path)
+        self.assertFalse((self.project / "build/studio-build-result.json").exists())
+
     def test_unchanged_build_reuses_verified_source_image(self):
         result = content.build(self.project)
         self.assertEqual(Path(result["artifact"]).read_bytes(), b"assembled source ROM")

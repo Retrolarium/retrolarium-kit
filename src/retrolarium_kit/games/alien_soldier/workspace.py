@@ -15,6 +15,7 @@ documents leave the copy as it was, so the image is the original.
 from __future__ import annotations
 
 from dataclasses import replace
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -129,12 +130,15 @@ def write(documents: Mapping[str, Mapping[str, Any]], folder: Path) -> list[str]
     return written
 
 
-def read(folder: Path) -> dict[str, dict[str, Any]]:
+def read(folder: Path, *, hashes: dict[str, str] | None = None) -> dict[str, dict[str, Any]]:
     documents = {}
     for module in DOCUMENTS:
         path = Path(folder) / module.DOCUMENT
         try:
-            documents[module.DOCUMENT] = json.loads(path.read_text(encoding="utf-8"))
+            data = path.read_bytes()
+            documents[module.DOCUMENT] = json.loads(data.decode("utf-8"))
+            if hashes is not None:
+                hashes[module.DOCUMENT] = hashlib.sha256(data).hexdigest()
         except (OSError, ValueError) as error:
             raise WorkspaceError(f"cannot read {module.DOCUMENT}: {error}") from None
     return documents

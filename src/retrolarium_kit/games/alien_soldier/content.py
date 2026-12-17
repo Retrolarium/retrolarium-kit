@@ -297,9 +297,10 @@ def _inputs(project: Path):
         # newly imported projects. Never infer a baseline from editable originals.
         exported = workspace.export(snapshot, record["revision"], workspace.DOCUMENTS)
         cache = _remember_baseline(project, exported)
-    current = workspace.read(snapshot / CONTENT)
+    document_hashes: dict[str, str] = {}
+    current = workspace.read(snapshot / CONTENT, hashes=document_hashes)
     semantic = {name: _digest(document) for name, document in current.items()}
-    hashes = {name: source_snapshot.sha256_file(snapshot / name) for name in documents()}
+    hashes = {f"{CONTENT}/{name}": digest for name, digest in document_hashes.items()}
     return snapshot, record, cache, current, semantic, hashes
 
 
