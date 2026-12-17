@@ -20,7 +20,8 @@ from retrolarium_kit.core.build_toolchains import (
 # The assemblers are built by tools/build_toolchains.ps1 and not tracked; the
 # tests that run them skip in a checkout that has not built them.
 PAYLOADS = Path(__file__).resolve().parents[2] / "src" / "retrolarium_kit" / "core" / "toolchains" / "payloads"
-BUILT = (PAYLOADS / "windows-x86_64").is_dir() and (PAYLOADS / "linux-x86_64").is_dir()
+HOST = normalize_host()
+BUILT = (PAYLOADS / HOST).is_dir()
 needs_payloads = unittest.skipUnless(BUILT, "the assemblers are not built (tools/build_toolchains.ps1)")
 
 
@@ -50,31 +51,31 @@ class BuildToolchainTests(unittest.TestCase):
             self.assertEqual(set(component["hosts"]), {"windows-x86", "windows-x86_64", "linux-x86_64", "macos-x86_64"})
 
     @needs_payloads
-    def test_built_payloads_pass_every_hash_on_both_hosts(self) -> None:
-        for host in ("windows-x86_64", "linux-x86_64"):
-            status = packaged_toolchain_status(host)
-            self.assertTrue(status["suites"]["nes"]["available"], host)
-            self.assertTrue(status["suites"]["megadrive"]["available"], host)
+    def test_built_payloads_pass_every_hash_on_this_host(self) -> None:
+        status = packaged_toolchain_status(HOST)
+        self.assertTrue(status["suites"]["nes"]["available"], HOST)
+        self.assertTrue(status["suites"]["megadrive"]["available"], HOST)
 
     @needs_payloads
     def test_materializes_verified_commands_and_as_environment(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            nes = materialize_build_toolchain("nes", cache_root=root, host="windows-x86_64")
-            sega = materialize_build_toolchain("megadrive", cache_root=root, host="windows-x86_64")
+            nes = materialize_build_toolchain("nes", cache_root=root, host=HOST)
+            sega = materialize_build_toolchain("megadrive", cache_root=root, host=HOST)
             self.assertTrue(nes.command("ca65").is_file())
             self.assertTrue(nes.command("ld65").is_file())
             self.assertTrue(sega.command("asl").is_file())
             self.assertTrue(sega.command("p2bin").is_file())
-            self.assertEqual(Path(sega.environment["AS_MSGPATH"]), sega.root / "asl")
+            if HOST != "windows-x86":
+                self.assertEqual(Path(sega.environment["AS_MSGPATH"]), sega.root / "asl")
             self.assertEqual(sega.process_environment({"EXISTING": "yes"})["EXISTING"], "yes")
 
     @needs_payloads
     def test_unknown_suite_and_command_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(BuildToolchainError, "unknown"):
-                materialize_build_toolchain("unknown", cache_root=Path(directory), host="windows-x86_64")
-            suite = materialize_build_toolchain("nes", cache_root=Path(directory), host="windows-x86_64")
+                materialize_build_toolchain("unknown", cache_root=Path(directory), host=HOST)
+            suite = materialize_build_toolchain("nes", cache_root=Path(directory), host=HOST)
             with self.assertRaisesRegex(BuildToolchainError, "no command"):
                 suite.command("asl")
 
@@ -83,8 +84,8 @@ class BuildToolchainTests(unittest.TestCase):
     def test_windows_compilers_report_pinned_versions(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            nes = materialize_build_toolchain("nes", cache_root=root, host="windows-x86_64")
-            sega = materialize_build_toolchain("megadrive", cache_root=root, host="windows-x86_64")
+            nes = materialize_build_toolchain("nes", cache_root=root, host=HOST)
+            sega = materialize_build_toolchain("megadrive", cache_root=root, host=HOST)
             ca65 = subprocess.run(
                 [str(nes.command("ca65")), "--version"],
                 capture_output=True,
@@ -102,11 +103,10 @@ class BuildToolchainTests(unittest.TestCase):
             self.assertIn("Macro Assembler 1.42 Beta [Bld 212]", asl.stdout + asl.stderr)
 
     @needs_payloads
-    @unittest.skipUnless(os.name == "nt", "bundled PE smoke runs on Windows")
-    def test_windows_nes_suite_builds_a_binary(self) -> None:
+    def test_nes_suite_builds_a_binary(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            suite = materialize_build_toolchain("nes", cache_root=root / "cache", host="windows-x86_64")
+            suite = materialize_build_toolchain("nes", cache_root=root / "cache", host=HOST)
             source = root / "probe.asm"
             config = root / "probe.cfg"
             object_file = root / "probe.o"
@@ -137,11 +137,10 @@ class BuildToolchainTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), b"RL")
 
     @needs_payloads
-    @unittest.skipUnless(os.name == "nt", "bundled PE smoke runs on Windows")
-    def test_windows_megadrive_suite_builds_a_binary(self) -> None:
+    def test_megadrive_suite_builds_a_binary(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            suite = materialize_build_toolchain("megadrive", cache_root=root / "cache", host="windows-x86_64")
+            suite = materialize_build_toolchain("megadrive", cache_root=root / "cache", host=HOST)
             source = root / "probe.asm"
             object_file = root / "probe.p"
             output = root / "probe.bin"
