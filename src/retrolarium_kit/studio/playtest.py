@@ -1196,9 +1196,10 @@ def studio_nuts_milk_stage_playtest_plan(
     # Studio marks MAME's known-problems screen in its working directory. The
     # packaged MAME executable may live under Program Files, so keep its
     # writable per-project config beside the temporary launch image instead.
-    runtime_directory = launch_image.parent / "mame-runtime"
-    runtime_directory.mkdir(parents=True, exist_ok=True)
-    plan["working_directory"] = str(runtime_directory.resolve())
+    if not os.environ.get("RETROLARIUM_MAME_HOME"):
+        runtime_directory = launch_image.parent / "mame-runtime"
+        runtime_directory.mkdir(parents=True, exist_ok=True)
+        plan["working_directory"] = str(runtime_directory.resolve())
     arguments = [*plan["arguments"], "-autoboot_delay", "0", "-autoboot_script", str(lua.resolve())]
     plan_environment = {"NUTS_MILK_PLAYTEST_STAGE": str(stage)}
     if os.environ.get("RETROLARIUM_TEST_SILENT") == "1":
@@ -1486,7 +1487,7 @@ def launch_studio_smoke(
         platform=inspection["project"]["platform"],
         mame=mame,
         output=(output or root / "build" / "runs"),
-        machine=machine,
+        machine=machine or _revision_machine(inspection),
         seconds=seconds,
         timeout=timeout,
     )

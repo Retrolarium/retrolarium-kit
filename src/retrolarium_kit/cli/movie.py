@@ -173,7 +173,12 @@ def command_plan(args: argparse.Namespace) -> None:
         prepared = str(args.prepared.resolve())
         power_on = movies.power_on(movie)
         if power_on:
-            plan["arguments"] += ["-pluginspath", f"{mame.parent / 'plugins'};{movies.PLUGINS}", "-plugin", "rlpoweron"]
+            arguments = plan["arguments"]
+            if "-pluginspath" in arguments:
+                arguments[arguments.index("-pluginspath") + 1] += f";{movies.PLUGINS}"
+            else:
+                arguments.extend(["-pluginspath", f"{mame.parent / 'plugins'};{movies.PLUGINS}"])
+            arguments.extend(["-plugin", "rlpoweron"])
             plan["environment"] = {
                 **plan.get("environment", {}),
                 "RL_MOVIE_RAM_FILL": power_on[0],

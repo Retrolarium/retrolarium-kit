@@ -16,6 +16,7 @@ import uuid
 from retrolarium_kit.core.build_toolchains import ResolvedToolchain, default_cache_root, materialize_build_toolchain
 from retrolarium_kit.core.containers import ContainerError, docker_run_command
 from retrolarium_kit.core.errors import BUILD_TIMEOUT, KitError
+from retrolarium_kit.core.file_io import atomic_write
 from retrolarium_core.contracts import artifact_path, load_disassembly_manifest
 from retrolarium_core.fds import FdsError, parse_fds_side
 from retrolarium_core.ines import InesError, load_ines, parse_ines_prefix
@@ -501,6 +502,7 @@ def launch_plan(
     mame: Path,
     machine: str | None = None,
     attach_window: str | None = None,
+    interactive: bool = True,
 ) -> dict[str, Any]:
     manifest_path = manifest_path.resolve()
     manifest = load_disassembly_manifest(manifest_path, verify_rebuilt=False)
@@ -548,13 +550,14 @@ def launch_plan(
         if re.fullmatch(r"(?:0[xX][0-9a-fA-F]+|[0-9]+)", attach_window) is None:
             raise ProjectError("attach-window must be a decimal or hexadecimal handle")
         arguments.extend(["-attach_window", attach_window])
+    working_directory = configure_mame_paths(mame, arguments, interactive=interactive)
     return {
         "schema": "retrolarium.process-spec",
         "schema_version": 1,
         "operation": operation["id"],
         "program": str(mame),
         "arguments": arguments,
-        "working_directory": str(mame.parent),
+        "working_directory": str(working_directory),
         "platform": platform,
         "machine": selected_machine,
         "rom": {
@@ -578,12 +581,58 @@ FDS_BIOS = {
 }
 
 
+def _mame_home(mame: Path) -> Path:
+    override = os.environ.get("RETROLARIUM_MAME_HOME")
+    return Path(override).expanduser().resolve() if override else mame.resolve().parent
+
+
+def configure_mame_paths(mame: Path, arguments: list[str], *, interactive: bool = True) -> Path:
+    """Select a writable working directory, preserving the installed MAME resources."""
+    if not os.environ.get("RETROLARIUM_MAME_HOME"):
+        return mame.parent
+    home, installed = _mame_home(mame), mame.resolve().parent
+    if ";" in str(home) or ";" in str(installed):
+        raise ProjectError("MAME folder names cannot contain ';' in search paths")
+    try:
+        for folder in ("ini", "cfg", "nvram", "roms"):
+            (home / folder).mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ProjectError(f"cannot prepare the MAME data directory {home}: {exc}") from exc
+    if interactive:
+        arguments.extend(["-cfg_directory", str(home / "cfg"), "-nvram_directory", str(home / "nvram")])
+    arguments.extend(["-inipath", f"{home / 'ini'};{installed / 'ini'};{installed}"])
+    roms = [str(home / "roms"), str(installed / "roms")]
+    if "-rompath" in arguments:
+        index = arguments.index("-rompath") + 1
+        # A Vs. set comes first. The Disk System fallback follows the user's BIOS.
+        existing = arguments[index].split(";")
+        if str(OPEN_DISK_SYS_ROMS) in existing:
+            roms.insert(1, str(OPEN_DISK_SYS_ROMS))
+        else:
+            roms = existing + roms
+        arguments[index] = ";".join(dict.fromkeys(roms))
+    else:
+        arguments.extend(["-rompath", ";".join(roms)])
+    for name, option in (
+        ("plugins", "-pluginspath"),
+        ("bgfx", "-bgfx_path"),
+        ("hash", "-hashpath"),
+        ("artwork", "-artpath"),
+        ("ctrlr", "-ctrlrpath"),
+        ("samples", "-samplepath"),
+        ("language", "-languagepath"),
+    ):
+        if option not in arguments and (installed / name).is_dir():
+            arguments.extend([option, str(installed / name)])
+    return home
+
+
 def _fds_bios_directory(mame: Path) -> Path:
-    return mame.resolve().parent / "roms" / "fds"
+    return _mame_home(mame) / "roms" / "fds"
 
 
 def fds_bios(mame: Path) -> Path | None:
-    """The user's Disk System BIOS MAME will load from beside `mame`, if any."""
+    """The user's Disk System BIOS in the active MAME data directory, if any."""
     directory = _fds_bios_directory(mame)
     if (directory / FDS_BIOS_FILE).is_file():
         return directory / FDS_BIOS_FILE
@@ -651,10 +700,11 @@ def install_fds_bios(source: Path, mame: Path) -> dict[str, Any]:
     digest = hashlib.sha1(data).hexdigest()
     if digest not in FDS_BIOS:
         raise ProjectError(f"{source.name} is not a Famicom Disk System BIOS dump the kit knows")
-    directory = _fds_bios_directory(mame)
-    directory.mkdir(parents=True, exist_ok=True)
-    target = directory / FDS_BIOS_FILE
-    target.write_bytes(data)
+    target = _fds_bios_directory(mame) / FDS_BIOS_FILE
+    try:
+        atomic_write(target, data)
+    except OSError as exc:
+        raise ProjectError(f"cannot install the Disk System BIOS at {target}: {exc}") from exc
     return {"schema": "retrolarium.fds-bios", "schema_version": 1, "path": str(target), "sha1": digest}
 
 
@@ -734,13 +784,14 @@ def launch_image_plan(
         arguments.extend(bios_arguments)
     if vs and interactive:
         arguments.extend(["-seconds_to_run", "299", "-autoboot_delay", "0", "-autoboot_script", str(MAME_VS_START)])
+    working_directory = configure_mame_paths(mame, arguments, interactive=interactive)
     plan = {
         "schema": "retrolarium.process-spec",
         "schema_version": 1,
         "operation": "retrolarium.game.launch",
         "program": str(mame),
         "arguments": arguments,
-        "working_directory": str(mame.parent),
+        "working_directory": str(working_directory),
         "platform": platform,
         "machine": selected_machine,
         "rom": {
@@ -901,7 +952,7 @@ def launch_project_smoke(
     if seconds <= 0 or timeout <= 0:
         raise ProjectError("seconds and timeout must be positive")
     manifest_path = manifest_path.resolve()
-    plan = launch_plan(manifest_path, mame=mame, machine=machine)
+    plan = launch_plan(manifest_path, mame=mame, machine=machine, interactive=False)
     root = manifest_path.parent
     run_root = (output or root / "run").resolve()
     run_root.mkdir(parents=True, exist_ok=True)

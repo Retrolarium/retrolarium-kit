@@ -375,9 +375,12 @@ def run_in_mame(
             "-autoboot_script",
             str(LUA),
         ]
+        from retrolarium_kit.core.project import configure_mame_paths
+
+        working_directory = configure_mame_paths(mame, command)
         result = subprocess.run(
             command,
-            cwd=mame.parent,
+            cwd=working_directory,
             env=environment,
             capture_output=True,
             text=True,

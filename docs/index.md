@@ -2,6 +2,14 @@
 
 How the kit builds projects and what each game's editable resources look like.
 
+For a read-only MAME installation, set `RETROLARIUM_MAME_HOME` to a writable
+user directory before invoking Kit. Launch plans use it as the working
+directory, store settings in `cfg/` and `nvram/`, and search `ini/` and `roms/`
+there before the installed resources. Vs. sets retain their own first search
+path. `studio fds-bios` finds and installs the user's BIOS under `roms/fds/` in
+that directory. Without the variable, Kit uses the MAME installation directory
+as before. Smoke runs keep their own configuration per run.
+
 - [toolchains.md](toolchains.md): the assemblers the kit ships and how they are
   pinned, cached and licensed.
 - [platform/nes/resources.md](platform/nes/resources.md): the NES resource

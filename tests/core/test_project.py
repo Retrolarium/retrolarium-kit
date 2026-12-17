@@ -19,6 +19,7 @@ from retrolarium_kit.core.project import (
     OPEN_DISK_SYS_START,
     ProjectError,
     build_project,
+    fds_bios,
     install_fds_bios,
     launch_image_plan,
     launch_image_smoke,
@@ -121,6 +122,56 @@ def write_project(root: Path, rom: bytes | None = None) -> Path:
 
 
 class ProjectOperationTests(unittest.TestCase):
+    def test_mame_home_routes_project_and_disk_plans(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            home = root / "User data"
+            mame = root / "installed" / "mame"
+            for folder in ("plugins", "bgfx"):
+                (mame.parent / folder).mkdir(parents=True)
+            mame.touch()
+            manifest = write_project(root)
+            disk = root / "edited.fds"
+            disk.write_bytes(fds_fixture())
+            with patch.dict(os.environ, {"RETROLARIUM_MAME_HOME": ""}):
+                self.assertEqual(launch_plan(manifest, mame=mame)["working_directory"], str(mame.parent))
+            with patch.dict(os.environ, {"RETROLARIUM_MAME_HOME": str(home)}):
+                direct = launch_image_plan(disk, platform="nes", mame=mame)
+                self.assertEqual(direct["fds_bios"], "opendisksys")
+                for plan in (launch_plan(manifest, mame=mame), direct):
+                    self.assertEqual(plan["working_directory"], str(home))
+                    args = plan["arguments"]
+                    self.assertEqual(args[args.index("-cfg_directory") + 1], str(home / "cfg"))
+                    self.assertEqual(args[args.index("-nvram_directory") + 1], str(home / "nvram"))
+                    self.assertEqual(args[args.index("-inipath") + 1].split(";")[0], str(home / "ini"))
+                    self.assertEqual(args[args.index("-rompath") + 1].split(";")[0], str(home / "roms"))
+                    self.assertEqual(args.count("-rompath"), 1)
+                    self.assertEqual(args[args.index("-bgfx_path") + 1], str(mame.parent / "bgfx"))
+                    self.assertEqual(args[args.index("-pluginspath") + 1], str(mame.parent / "plugins"))
+                self.assertIn(str(OPEN_DISK_SYS_ROMS), args[args.index("-rompath") + 1].split(";"))
+                dump = root / "test.rom"
+                dump.write_bytes(b"synthetic")
+                with patch.dict(
+                    "retrolarium_kit.core.project.FDS_BIOS", {hashlib.sha1(b"synthetic").hexdigest(): "test"}
+                ):
+                    result = install_fds_bios(dump, mame)
+                self.assertEqual(Path(result["path"]), home / "roms/fds/rp2c33a-01a.bin")
+                self.assertEqual(fds_bios(mame), Path(result["path"]))
+                self.assertEqual(launch_image_plan(disk, platform="nes", mame=mame)["fds_bios"], "user")
+
+    def test_bios_write_failure_is_a_project_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dump = root / "test.rom"
+            dump.write_bytes(b"synthetic")
+            with (
+                patch.dict(os.environ, {"RETROLARIUM_MAME_HOME": directory}),
+                patch.dict("retrolarium_kit.core.project.FDS_BIOS", {hashlib.sha1(b"synthetic").hexdigest(): "test"}),
+                patch("retrolarium_kit.core.project.atomic_write", side_effect=PermissionError("read only")),
+                self.assertRaisesRegex(ProjectError, "cannot install.*read only"),
+            ):
+                install_fds_bios(dump, root / "mame")
+
     def test_direct_image_launch_plan_validates_container_and_machine(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

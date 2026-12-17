@@ -219,9 +219,12 @@ def capture(
             "-nvram_directory",
             str(work_path / "nvram"),
         ]
+        from retrolarium_kit.core.project import configure_mame_paths
+
+        working_directory = configure_mame_paths(mame, command, interactive=False)
         try:
             result = subprocess.run(
-                command, cwd=Path(mame).parent, env=env, timeout=timeout, capture_output=True, text=True
+                command, cwd=working_directory, env=env, timeout=timeout, capture_output=True, text=True
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise CaptureError(f"MAME did not finish the capture: {exc}") from exc

@@ -98,6 +98,34 @@ class StudioOperationTests(unittest.TestCase):
         (root / "disassembly/generated/base.nes").write_bytes(ines_image())
         return inspection(root)
 
+    def test_smoke_uses_the_same_revision_machine_as_the_launch_plan(self):
+        from types import SimpleNamespace
+        from retrolarium_kit.studio import playtest
+
+        root = Path("project")
+        state = inspection(root)
+        result = {"status": "current", "artifact": {"absolute_path": str(root / "edited.nes")}}
+        for game, revision, machine in (
+            ("smb1", "vs_smb", "suprmrio"),
+            ("smb1", "pal", "nespal"),
+            ("solomons-key", "europe", "nespal"),
+        ):
+            with (
+                self.subTest(revision=revision),
+                patch.object(playtest, "load_studio_project", return_value=state),
+                patch.object(playtest, "verify_studio_project", return_value=result),
+                patch.object(
+                    playtest,
+                    "_source_revision",
+                    return_value=(SimpleNamespace(game_id=game), SimpleNamespace(revision_id=revision)),
+                ),
+                patch.object(playtest, "launch_image_smoke") as smoke,
+            ):
+                playtest.launch_studio_smoke(root / "game.rlj", mame=Path("mame"))
+                self.assertEqual(smoke.call_args.kwargs["machine"], machine)
+                playtest.launch_studio_smoke(root / "game.rlj", mame=Path("mame"), machine="nes")
+                self.assertEqual(smoke.call_args.kwargs["machine"], "nes")
+
     def test_validate_routes_recognized_document_through_game_adapter(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
