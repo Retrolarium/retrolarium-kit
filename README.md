@@ -425,6 +425,12 @@ always skips `.git`, `build`, `.retrolarium` and `hack`. `"json": "indent"` also
 lays JSON out with two-space indentation, for games that write their JSON by
 machine.
 
+The `text` check also flags tab-indented recipes in `Makefile`, `makefile`,
+`GNUmakefile` and `.mk` files that start with an inline assignment such as
+`PYTHONPATH=scripts python run.py` or with `test`, `[`, `echo -n`, `source` or
+`export`. Make can use `cmd.exe` on Windows. Pass settings as arguments or move
+shell-dependent steps into a Python script. `--fix` leaves the commands intact.
+
 Set `"label_length": true` in the `assembly` object to enforce a maximum of 40
 characters per label in `.s`, `.inc` and `.asm` files. The check includes local
 labels and AS named declaration fields such as `equ` and `macro`. It counts the

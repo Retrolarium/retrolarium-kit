@@ -112,6 +112,45 @@ class RunTests(unittest.TestCase):
             )
             self.assertEqual((root / "references" / "loose.txt").read_bytes(), b"left alone  \r\n")
 
+    def test_makefile_recipes_report_shell_dependencies_even_after_formatting(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repository(root)
+            path = root / "Makefile"
+            recipes = (
+                b"good:\n\t@python run.py --flag value\n\n"
+                b"sets:\n\t@PYTHONPATH=scripts python run.py\n\n"
+                b"builtin:\n\t@test -f rom.bin\n"
+            )
+            path.write_bytes(recipes.replace(b"\n", b"\r\n"))
+            self.assertEqual([i.code for i in text.lint_file(path)], ["text-format", "make-env", "make-shell"])
+            issues = run(root, load_config(root), only=("text",), fix=True, report=lambda line: None)
+            self.assertEqual([(i.line, i.code) for i in issues], [(5, "make-env"), (8, "make-shell")])
+            self.assertEqual(path.read_bytes(), recipes)
+
+    def test_makefile_fragments_distinguish_commands_from_continuations(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repository(root)
+            fragment = root / "src" / "rules.mk"
+            fragment.write_bytes(
+                b"export MODE=fast\n.PHONY: build \\\n\ttest test-full\n"
+                b"build:\n\t@echo testing\n\t$(MAKE) \\\n\tMODE=fast\n\t@test-runner\n"
+                b"\t-@[ -f file ]\n\t+ echo  -n hello\n\t@source setup.sh\n\texport KEY=value\n"
+            )
+            (root / "references").mkdir()
+            (root / "references" / "skip.mk").write_bytes(b"skip:\n\ttest -f file\n")
+            (root / "notes.md").write_bytes(b"\ttest -f file\n")
+            issues = run(root, load_config(root), only=("text",), report=lambda line: None)
+            self.assertEqual(
+                [(i.path, i.line, i.code) for i in issues], [(fragment, n, "make-shell") for n in range(9, 13)]
+            )
+
+    def test_kit_makefile_uses_portable_recipes(self) -> None:
+        path = Path(__file__).resolve().parents[2] / "Makefile"
+        self.assertTrue(path.is_file())
+        self.assertEqual([i for i in text.lint_file(path) if i.code != "text-format"], [])
+
     def test_valid_json_keeps_its_layout(self) -> None:
         path_config = {**CONFIG, "text": {"json": "valid"}}
         with tempfile.TemporaryDirectory() as directory:
