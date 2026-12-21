@@ -140,9 +140,9 @@
     "alien-soldier": {
       "repository": "alien_soldier_src",
       "descriptor": "alien_soldier.rlj",
-      "ref": "5c074f2aec87fbddff94fe52d7912d7689d81a5b",
-      "commit": "5c074f2aec87fbddff94fe52d7912d7689d81a5b",
-      "content_sha256": "7a5feddc99af1fe2a73f87587b3eaebb1539d4a8ce5a6aa3f3fc2d0adedeb563",
+      "ref": "238f2e453f9ddcd3828d5f7172b00566b27468c3",
+      "commit": "238f2e453f9ddcd3828d5f7172b00566b27468c3",
+      "content_sha256": "fb38a08219a3e012a98b17dc2bc4c3794ce440b387d67bc9754ea594fb3eb2a8",
       "revisions": [
         {
           "id": "jp",
