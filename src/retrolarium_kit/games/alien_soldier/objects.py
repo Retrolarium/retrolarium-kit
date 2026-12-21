@@ -43,7 +43,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from retrolarium_kit.core.errors import KitError
-from retrolarium_kit.games.alien_soldier import animations, compressed_tiles, mappings, palettes, tiles
+from retrolarium_kit.games.alien_soldier import animations, compressed_tiles, levels, mappings, palettes, tiles
 from retrolarium_kit.platform.megadrive.asl import SourceTree, parse_number
 
 
@@ -450,6 +450,94 @@ def _lines(block: dict[str, Any], attribute: int) -> list[int]:
     )
 
 
+def _preview_numbers(raw, size, low, high):
+    if not isinstance(raw, list) or len(raw) != size:
+        raise ObjectError(f"{ART}: expected {size} placement preview values")
+    values = [_number(v) for v in raw]
+    if any(type(n) is not int or not low <= n <= high for n in values):
+        raise ObjectError(f"{ART}: invalid placement preview coordinates or attributes")
+    return values
+
+
+def placement_previews(tree: SourceTree, blocks: dict, records: dict) -> dict[str, dict]:
+    """Resolve the repository's display recipes without adding synthetic spawns.
+
+    A controller's marker is an editor offset relative to its spawn point.
+    Only a directly drawn sprite can omit it. Mappings stay symbolic so that
+    edits to their pieces appear in the library without another export.
+    """
+    recipes = _document(tree).get("placement_previews", [])
+    if not isinstance(recipes, list):
+        raise ObjectError(f"{ART}: expected a placement preview list")
+    if not recipes:
+        return {}
+    handlers = levels.handlers(tree)
+    stages = levels.stages(tree)
+    result = {}
+    for recipe in recipes:
+        if not isinstance(recipe, dict):
+            raise ObjectError(f"{ART}: invalid placement preview")
+        owners = recipe.get("handlers")
+        if not isinstance(owners, dict) or not owners or not all(isinstance(n, str) and n for n in owners.values()):
+            raise ObjectError(f"{ART}: missing placement preview handlers")
+        indices = [i for i, stage in enumerate(stages) if stage["record"] and stage["record"] == recipe.get("record")]
+        if len(indices) != 1:
+            raise ObjectError(f"{ART}: ambiguous or missing stage for {owners}")
+        preview = {"stage": indices[0]}
+        if "marker" in recipe:
+            preview["marker"] = _preview_numbers(recipe["marker"], 2, -32, 32)
+        kinds = set(recipe) - {"handlers", "record", "marker"}
+        if len(kinds) != 1 or ("marker" not in recipe and "single" not in recipe):
+            raise ObjectError(f"{ART}: invalid preview kind or missing controller marker for {owners}")
+        if "pattern_table" in recipe:
+            label = recipe["pattern_table"]
+            if not isinstance(label, str) or label not in tree.blocks or tree.block(label).kind != "dc.w":
+                raise ObjectError(f"{ART}: unknown terrain frame table for {owners}")
+            # Each word queues an upper and a lower pattern. Use the held peak.
+            preview["patterns"] = list(tree.data(label)[-2:])
+        elif "region" in recipe:
+            x, y, w, h = _preview_numbers(recipe["region"], 4, 0, 8192)
+            if (
+                not 0 < w <= 512
+                or not 0 < h <= 512
+                or x + w > 8192
+                or y + h > 8192
+                or any(n % 32 for n in (x, y, w, h))
+            ):
+                raise ObjectError(f"{ART}: invalid plane A preview region for {owners}")
+            preview["region"] = [x, y, w, h]
+        elif "single" in recipe:
+            single = recipe["single"]
+            if not isinstance(single, dict):
+                raise ObjectError(f"{ART}: expected a hardware sprite for {owners}")
+            attribute, size = _preview_numbers([single.get("attribute"), single.get("size")], 2, 0, 0xFFFF)
+            x, y = _preview_numbers([single.get("x"), single.get("y")], 2, -128, 127)
+            if size > 15 or (attribute & 0x7FF) + (1 + (size >> 2)) * (1 + (size & 3)) > 2048:
+                raise ObjectError(f"{ART}: invalid hardware sprite for {owners}")
+            preview["single"] = {"attributes": attribute, "size": size, "x": x, "y": y}
+        elif "parts" in recipe:
+            parts = recipe["parts"]
+            if not isinstance(parts, list) or not 1 <= len(parts) <= 64:
+                raise ObjectError(f"{ART}: invalid preview parts for {owners}")
+            preview["parts"] = []
+            for part in parts:
+                if not isinstance(part, list) or len(part) != 3 or not isinstance(part[0], str):
+                    raise ObjectError(f"{ART}: expected a mapping and position for {owners}")
+                block = part[0]
+                if block not in records or not blocks.get(block, {}).get("mappings"):
+                    raise ObjectError(f"{ART}: missing placement preview mapping or art for {block}")
+                x, y = _preview_numbers(part[1:], 2, -256, 256)
+                preview["parts"].append({"block": block, "attribute": records[block]["attribute"], "x": x, "y": y})
+        else:
+            raise ObjectError(f"{ART}: unknown placement preview for {owners}")
+        # Multiple type IDs may share one routine but use different art.
+        for key, handler in owners.items():
+            if handlers.get(key) != handler or key in result:
+                raise ObjectError(f"{ART}: missing or ambiguous placement handler {key} {handler}")
+            result[key] = preview
+    return result
+
+
 def spawns(tree: SourceTree) -> list[dict[str, Any]]:
     """config/object_art.json's placement records, checked against the
     source."""
@@ -549,4 +637,5 @@ def export(tree: SourceTree, definitions: list[dict[str, Any]] = (), profile: st
         "contexts": contexts,
         "animations": shown,
         "spawns": placed,
+        "placement_previews": placement_previews(tree, by_label, records),
     }
