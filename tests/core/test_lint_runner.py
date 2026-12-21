@@ -130,7 +130,7 @@ class RunTests(unittest.TestCase):
 
     def test_makefile_fragments_distinguish_commands_from_continuations(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             repository(root)
             fragment = root / "src" / "rules.mk"
             fragment.write_bytes(
