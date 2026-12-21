@@ -193,6 +193,9 @@ def build(
         # Readers validate against the same symbol catalog as the export.
         shutil.copy2(Path(root) / NAMES_PATH, staged / NAMES_PATH)
         changed = apply(staged, revision, documents, modules)
+        relocated = levels.PADDING in changed
+        if relocated:
+            symbols = [*(symbols or []), levels.POOL_START, levels.POOL_END]
         if symbols:
             last = steps[-1]
             wrapper = "build/symbol-addresses.s"
@@ -209,6 +212,10 @@ def build(
                 name: int.from_bytes(image[size + 4 * i : size + 4 * i + 4], "big") for i, name in enumerate(symbols)
             }
             image = image[:size]
+            if relocated:
+                start, end = addresses.pop(levels.POOL_START), addresses.pop(levels.POOL_END)
+                if start % 2 or not 0 < start < end < size:
+                    raise WorkspaceError("edited spawn chains overlap the ROM boundary")
     if changed and "checksum" in settings:
         first, end = (int(str(value), 0) for value in settings["checksum"])
         image = stamp(image, first, end)

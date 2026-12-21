@@ -4,7 +4,7 @@ A spawn list is a run of twelve-byte placements read by
 `Sys_ProcessSpawnList`, ended by the word $7FFF: X and Y in the stage, the
 object type (a byte offset into `Entity_UpdateHandlerTable`, whose low two
 bits mark easy-only and hard-only objects), a parameter the handler reads,
-and the first and last object slot it may take.
+and the bounds of the object slots it may take.
 
 A stage record is thirty bytes that `Stage_ApplyConfigurationRecord` copies
 into the stage state: the state offset, the spawn list, the enemy spawn
@@ -14,12 +14,13 @@ start (biased by $80) and the palette offset list. `Stage_InitializerOffsets`
 gives each stage slot the routine that applies one of them.
 
 The document lets placements move and change type, parameter and slots, and
-lets a record's numbers change within what their readers index; the number
-of placements and which list or palette list a record names stay.
+lets a record's numbers change within what their readers index; the source owns the identities of the lists and their continuation order.
+A record sharing an empty list may carry its own placements.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 import re
 from typing import Any
 
@@ -132,7 +133,12 @@ def spawn_lists(tree: SourceTree, found: dict[str, dict[str, Any]]) -> dict[str,
     lists = {}
     for label in dict.fromkeys(fields["spawn_list"] for fields in found.values()):
         if parse_number(label) is None:
-            lists[label] = _placements(tree.data(label))
+            # Deleting every entry of an unterminated segment leaves
+            # its label immediately before the continuation.
+            block = tree.block(label)
+            lists[label] = _placements(
+                b"" if not block.directives and not any(map(str.strip, tree.body(label))) else tree.data(label)
+            )
     return lists
 
 
@@ -187,6 +193,96 @@ def _word(value: Any, where: str, low: int = 0, high: int = 0xFFFF) -> int:
     return value
 
 
+# The last 128 KiB bank, excluding the final byte placed by org and
+# rounded down to a whole word. Check the actual addresses after assembly.
+PADDING = "src/data/rom_final_padding.s"
+POOL_LIMIT = 0x1FFFE
+POOL_START = "EditedPlacementsStart"
+POOL_END = "EditedPlacementsEnd"
+
+
+def _encode(label, placements, terminated, types):
+    if not isinstance(placements, list) or len(placements) * 12 > POOL_LIMIT:
+        raise LevelError(f"{label}: invalid or oversized placement list")
+    data = bytearray()
+    for index, item in enumerate(placements):
+        where = f"{label} placement {index}"
+        if not isinstance(item, dict):
+            raise LevelError(f"{where}: expected an object")
+        for field in PLACEMENT_FIELDS:
+            data += _word(item.get(field), f"{where} {field}").to_bytes(2, "big")
+        if item["x"] >= TERMINATOR:
+            raise LevelError(f"{where}: X must precede the end marker")
+        kind = item["type"]
+        if kind & 3 == 3 or f"${kind & ~3:X}" not in types:
+            raise LevelError(f"{where}: invalid handler or difficulty")
+        # The allocator probes the first slot even for equal bounds.
+        first, limit = item["slot_first"], item["slot_limit"]
+        if (
+            not 0xC620 <= first <= limit <= 0xDD00
+            or first == 0xDD00
+            or any((n - 0xC620) % 0x60 for n in (first, limit))
+        ):
+            raise LevelError(f"{where}: invalid object slot range")
+    if terminated:
+        data += TERMINATOR.to_bytes(2, "big")
+    return bytes(data)
+
+
+def _chains(tree, lists):
+    """Walk physical neighbours, including the independent post-boss entry
+    between two stage lists. Configuration order alone skips that entry."""
+    files = {tree.block(label).file.path for label in lists}
+    if len(files) != 1:
+        raise LevelError("cannot establish spawn list order")
+    labels = tree.labels_in(files.pop())
+    chain = []
+    for label in labels:
+        if not chain and label not in lists:
+            continue
+        if chain and label == chain[-1] + "_End" and not tree.block(label).directives:
+            continue
+        if label not in lists and not label.endswith("SpawnList"):
+            raise LevelError(f"unknown continuation of {chain[-1]}")
+        chain.append(label)
+        if (lists[label] if label in lists else _placements(tree.data(label)))[1]:
+            yield chain
+            chain = []
+    if chain:
+        raise LevelError(f"unterminated spawn chain at {chain[-1]}")
+
+
+def _relocate(tree, blocks):
+    """Move names in the staged source. Leave the old bytes in place so
+    code and DMA sources keep their addresses. Symbolic references, including
+    immediate loads outside the stage records, follow the new definitions."""
+    if sum(map(len, blocks.values())) > POOL_LIMIT:
+        raise LevelError("edited spawn chains exceed the ROM tail")
+    tail = tree.files.get(PADDING)
+    if not tail or POOL_START in tree.blocks:
+        raise LevelError("missing or already used final ROM padding")
+    anchors = [n for n, line in enumerate(tail.lines) if re.fullmatch(r"\s*org\s+\$1FFFFF\s*", line, re.I)]
+    if len(anchors) != 1:
+        raise LevelError("unknown final ROM boundary")
+    lines = ["                align   2", POOL_START + ":"]
+    for label, data in blocks.items():
+        end = label + "_End"
+        for name in (label, end):
+            if name in tree.blocks:
+                old = tree.block(name)
+                old.file.lines[old.line] = "Original_" + old.file.lines[old.line]
+                old.file.changed = True
+        lines.append(label + ":")
+        for at in range(0, len(data), 12):
+            words = (int.from_bytes(data[i : i + 2], "big") for i in range(at, min(at + 12, len(data)), 2))
+            lines.append("                dc.w    " + ", ".join(f"${word:04X}" for word in words))
+        if end in tree.blocks:
+            lines.append(end + ":")
+    lines.append(POOL_END + ":")
+    tail.lines[anchors[0] : anchors[0]] = lines
+    tail.changed = True
+
+
 def apply(tree: SourceTree, document: dict[str, Any]) -> None:
     if document.get("schema") != SCHEMA or document.get("schema_version") != 1:
         raise LevelError("not an Alien Soldier level document")
@@ -217,13 +313,42 @@ def apply(tree: SourceTree, document: dict[str, Any]) -> None:
     items = document.get("spawn_lists")
     if not isinstance(items, list) or [item.get("label") for item in items] != list(lists):
         raise LevelError("the spawn lists differ from the source")
+    uses = Counter(record["spawn_list"] for record in found.values())
+    types = document["handlers"]
+    encoded = {}
+    resized = set()
     for item in items:
-        label, placements = item["label"], item.get("placements")
+        label = item["label"]
         old, terminated = lists[label]
-        if not isinstance(placements, list) or len(placements) != len(old) or item.get("terminated") != terminated:
-            raise LevelError(f"{label}: the number of placements is the source's")
-        data = bytearray()
-        for index, placement in enumerate(placements):
-            for field in PLACEMENT_FIELDS:
-                data += _word(placement.get(field), f"{label} placement {index} {field}").to_bytes(2, "big")
-        tree.set_data(label, bytes(data) + (TERMINATOR.to_bytes(2, "big") if terminated else b""))
+        if item.get("terminated") is not terminated:
+            raise LevelError(f"{label}: cannot change the terminator")
+        encoded[label] = _encode(label, item.get("placements"), terminated, types)
+        if uses[label] > 1 and not old and item["placements"]:
+            raise LevelError(f"{label}: add placements to an individual stage record")
+        if len(item["placements"]) != len(old):
+            resized.add(label)
+
+    moved = {}
+    if resized:
+        for chain in _chains(tree, lists):
+            if resized.intersection(chain):
+                for label in chain:
+                    moved[label] = encoded[label] if label in encoded else tree.data(label)
+    for record in document["records"]:
+        if "placements" not in record:
+            continue
+        label = record["spawn_list"]
+        if uses[label] < 2 or lists.get(label) != ([], True):
+            raise LevelError(f"{label}: only a shared empty list can be split")
+        name = "Private_" + record["label"]
+        if name in tree.blocks:
+            raise LevelError(f"{name}: duplicate private list")
+        data = _encode(name, record["placements"], True, types)
+        if record["placements"]:
+            moved[name] = data
+            tree.set_text(record["label"], 1, name)
+    for label, data in encoded.items():
+        if label not in moved:
+            tree.set_data(label, data)
+    if moved:
+        _relocate(tree, moved)
