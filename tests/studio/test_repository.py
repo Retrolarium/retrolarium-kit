@@ -441,6 +441,21 @@ class DescriptorTests(unittest.TestCase):
 
 @unittest.skipUnless(PROFILE.is_file(), "the Pac-Man repository is not available")
 class RepositoryProfileTests(unittest.TestCase):
+    def test_nuts_milk_japan_opens_the_pinned_source(self) -> None:
+        catalog = repository.repository_catalog()
+        entry = catalog["games"]["nuts-milk"]
+        self.assertEqual("nuts_milk.rlj", entry["descriptor"])
+        self.assertEqual(
+            f"https://github.com/RetrolariumLab/nuts_and_milk_src/archive/{entry['commit']}.zip",
+            repository._archive_url(catalog, entry, None),
+        )
+        digest = "e70b0059f7e3fea7ebaebf2bc4b80468ddad0b04e344e8e5359a3fa55f48dd28"
+        with mock.patch.object(repository, "_sha256", return_value=digest):
+            self.assertEqual(
+                [{"game": "nuts-milk", "revision": "jp", "name": "Nuts & Milk (Japan)"}],
+                identify_rom(Path("renamed.nes")),
+            )
+
     def test_the_profile_comes_from_the_repository(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

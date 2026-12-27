@@ -11,10 +11,9 @@ Disassembling a ROM is the job of
 (`rldisasm`); the kit builds, verifies and launches the projects it produces
 (`rltool project ...`). Both build on `retrolarium-core`.
 
-Experimental maintained-source support for
-[Nuts & Milk Japan](docs/nuts_milk.md) adds its resource codecs, source builds,
-music preview and MAME stage Playtest. It requires the separate game source
-checkout; automatic catalog download is not enabled yet.
+[Nuts & Milk Japan](docs/nuts_milk.md) supports Open ROM, source builds, music
+preview and MAME stage Playtest. Kit identifies the Japan revision by SHA-256
+and prepares its pinned game source.
 
 ## Installation and quick start
 
@@ -173,6 +172,7 @@ must be the running kit's unless the manifest is still in `development`.
 | Solomon's Key / Solomon no Kagi | USA, Europe, Japan                                                                    | ROM-backed documents |
 | Pac-Man                         | Japan v1.0, v1.1                                                                      | ROM-backed documents |
 | Doraemon                        | Japan original                                                                        | ROM-backed documents |
+| Nuts & Milk                     | Japan                                                                                 | Source snapshot      |
 | Flicky                          | USA/Europe                                                                            | Source snapshot      |
 | Alien Soldier                   | Japan, Europe                                                                         | Source snapshot      |
 

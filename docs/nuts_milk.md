@@ -1,9 +1,11 @@
-# Nuts & Milk Japan: experimental maintained-source support
+# Nuts & Milk Japan
 
-Kit provides experimental local maintained-source support for the Japan revision
-with profile `nuts-milk-jp.v1`. The matching game source checkout supplies
-`nuts_milk.rlj`, `assets/manifest.json`, `config/game_profile.json` and the ca65
-source. It is not downloaded from the public source catalog yet.
+Studio's **File → Open ROM** uses the Kit catalog to fetch the pinned
+[Nuts & Milk source](https://github.com/RetrolariumLab/nuts_and_milk_src). Kit
+checks the source tree, then prepares revision `jp` using profile
+`nuts-milk-jp.v1`. The source supplies `nuts_milk.rlj`, `assets/manifest.json`,
+`config/game_profile.json` and the ca65 code. For a local checkout, use the
+commands below.
 
 Supply your own ROM whose SHA-256 is
 `e70b0059f7e3fea7ebaebf2bc4b80468ddad0b04e344e8e5359a3fa55f48dd28`. From a Kit
@@ -90,8 +92,9 @@ unknown retain neutral slot names.
 ROMs, extracted payloads, prepared projects and reports remain private and
 untracked. Synthetic codec, refresh and audio tests are under
 `tests/games/nuts_milk/`. Real-ROM GUI acceptance runs locally through Studio's
-`tools/gui_regression/run_source.py`. Security, ACL and race suites run only on
-GitHub under the current project policy.
+`tools/gui_regression/nuts_milk_jp_suite.json` and the workflow matrix.
+Security, ACL and race suites run only on GitHub under the current project
+policy.
 
 Studio's main palette sample is one CHR sheet recolored by the selected row;
 stage palettes show the corresponding stage automatically. Native actor walk,
