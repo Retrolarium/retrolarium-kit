@@ -59,6 +59,15 @@ class SourceTreeTests(unittest.TestCase):
         self.assertEqual("$1FF", format_like("$A", 0x1FF))
         self.assertEqual("%0101", format_like("%0011", 5))
 
+    def test_body_cache_returns_copies_and_observes_source_edits(self) -> None:
+        tree = SourceTree(self.root, defines={"Europe": 0})
+        original = tree.body("Table")
+        tree.body("Table").clear()
+        self.assertEqual(original, tree.body("Table"))
+        tree.set_values("Table", [7, 10, 3, 254])
+        self.assertNotEqual(original, tree.body("Table"))
+        self.assertIn("7,", tree.body("Table")[0])
+
     def test_blocks_follow_the_conditionals_and_skip_macro_bodies(self) -> None:
         japan = SourceTree(self.root, defines={"Europe": 0})
         self.assertEqual(["Table", "Words", "Region", "Art", "Code"], japan.order)

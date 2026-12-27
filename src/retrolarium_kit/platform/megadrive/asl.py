@@ -215,6 +215,8 @@ class SourceTree:
         self._included: dict[str, bytes] = {}
         self._by_file: dict[str, list[str]] | None = None
         self._read(entry)
+        self._label_index = {name: index for index, name in enumerate(self.order)}
+        self._bodies: dict[str, tuple[list[str], list[str]]] = {}
         self._resolve_equates()
 
     # Reading
@@ -352,13 +354,20 @@ class SourceTree:
         """A label's source lines, comments removed, up to the next label of
         its file (a routine's instructions, say)."""
         block = self.block(label)
-        following = self.order.index(label) + 1
+        following = self._label_index[label] + 1
         end = len(block.file.lines)
         if following < len(self.order) and self.blocks[self.order[following]].file is block.file:
             end = self.blocks[self.order[following]].line
-        lines = [_code(line) for line in block.file.lines[block.line : end]]
+        # A pose can read the same routine thousands of times. Check the
+        # source slice as writers can edit lines in place between exports.
+        raw = block.file.lines[block.line : end]
+        cached = self._bodies.get(label)
+        if cached is not None and cached[0] == raw:
+            return cached[1].copy()
+        lines = [_code(line) for line in raw]
         lines[0] = lines[0][LABEL.match(lines[0]).end() :]
-        return lines
+        self._bodies[label] = raw, lines
+        return lines.copy()
 
     def labels_in(self, path: str) -> list[str]:
         """The labels of one file, in order."""
