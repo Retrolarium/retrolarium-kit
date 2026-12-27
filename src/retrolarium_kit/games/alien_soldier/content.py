@@ -171,7 +171,7 @@ def refresh_source(source_root: Path, project_root: Path, original: Path) -> lis
         # The derived documents (what the studio draws stages with) are read
         # again each time: this kit may read more than the one that wrote them.
         missing = [name for name in documents() if not (snapshot / name).is_file()]
-        exported = workspace.export(snapshot, record["revision"])
+        exported = _refresh_exports(snapshot, original, revision)
         derived = {module.DOCUMENT for module in workspace.DERIVED}
         refreshed = {
             relative: document
@@ -277,22 +277,55 @@ def _remember_baseline(project: Path, documents: dict) -> dict:
     return cache
 
 
+def _read_cache(snapshot: Path) -> dict | None:
+    try:
+        cache = json.loads((snapshot.parent / "build/alien-soldier-validation.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if (
+        not isinstance(cache, dict)
+        or cache.get("key") != _cache_key(snapshot)
+        or not isinstance(cache.get("baseline"), dict)
+        or set(cache["baseline"]) != {module.DOCUMENT for module in workspace.DOCUMENTS}
+        or not isinstance(cache.get("validated"), dict)
+    ):
+        return None
+    return cache
+
+
+def _refresh_exports(snapshot: Path, original: Path, revision: str) -> dict:
+    """Reuse only pristine exports matching this exact source and Kit.
+
+    Derived views are regenerated. A missing or changed original falls back to
+    its reader, so editing a boss never makes us treat that edit as the source.
+    """
+    source_snapshot.verify(snapshot)
+    cache = _read_cache(snapshot)
+    if cache is None:
+        exported = workspace.export(snapshot, revision)
+        _remember_baseline(snapshot.parent, {m.DOCUMENT: exported[m.DOCUMENT] for m in workspace.DOCUMENTS})
+        return exported
+    reused = {}
+    missing = []
+    for module in workspace.DOCUMENTS:
+        name = module.DOCUMENT
+        try:
+            document = json.loads((original / CONTENT / name).read_text(encoding="utf-8"))
+            if _digest(document) == cache["baseline"][name]:
+                reused[name] = document
+                continue
+        except (OSError, ValueError):
+            pass
+        missing.append(module)
+    return {**reused, **workspace.export(snapshot, revision, (*missing, *workspace.DERIVED))}
+
+
 def _inputs(project: Path):
     snapshot = project / SOURCE_DIRECTORY
     record = source_snapshot.verify(snapshot)
     _add_missing(snapshot, record["revision"])
-    key = _cache_key(snapshot)
-    try:
-        cache = json.loads((project / "build/alien-soldier-validation.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        cache = {}
-    names = {module.DOCUMENT for module in workspace.DOCUMENTS}
-    if (
-        cache.get("key") != key
-        or not isinstance(cache.get("baseline"), dict)
-        or set(cache["baseline"]) != names
-        or not isinstance(cache.get("validated"), dict)
-    ):
+    cache = _read_cache(snapshot)
+    if cache is None:
         # Older projects pay for one source export, then use the same path as
         # newly imported projects. Never infer a baseline from editable originals.
         exported = workspace.export(snapshot, record["revision"], workspace.DOCUMENTS)

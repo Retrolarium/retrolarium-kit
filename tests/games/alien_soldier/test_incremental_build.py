@@ -87,6 +87,42 @@ class IncrementalBuildTests(unittest.TestCase):
         patch.object(project, "_validate_container").start()
         return project, path
 
+    def test_reopen_reuses_pristine_exports_and_keeps_user_edits(self):
+        original = self.project / "original"
+        workspace.write(self.baseline, original / content.CONTENT)
+        content._remember_baseline(self.project, self.baseline)
+        self.edit()
+        self.export.return_value = {"view.json": {"rendered": True}}
+        result = content._refresh_exports(self.snapshot, original, "test")
+        self.export.assert_called_once_with(self.snapshot, "test", workspace.DERIVED)
+        self.assertEqual(self.baseline["first.json"], result["first.json"])
+        self.assertEqual({"rendered": True}, result["view.json"])
+        self.assertEqual(2, workspace.read(self.snapshot / content.CONTENT)["first.json"]["value"])
+
+    def test_reopen_regenerates_only_missing_or_changed_originals(self):
+        original = self.project / "original"
+        workspace.write(self.baseline, original / content.CONTENT)
+        content._remember_baseline(self.project, self.baseline)
+        for value in ('{"value": 7}', "broken", None):
+            path = original / content.CONTENT / "first.json"
+            if value is None:
+                path.unlink()
+            else:
+                path.write_text(value, encoding="utf-8")
+            self.export.return_value = {"first.json": {"value": 1}}
+            result = content._refresh_exports(self.snapshot, original, "test")
+            self.export.assert_called_with(self.snapshot, "test", (self.modules[0], *workspace.DERIVED))
+            self.assertEqual(self.baseline, result)
+
+    def test_reopen_reexports_after_reader_change(self):
+        original = self.project / "original"
+        workspace.write(self.baseline, original / content.CONTENT)
+        content._remember_baseline(self.project, self.baseline)
+        with patch.object(content, "_cache_key", return_value="new reader"):
+            content._refresh_exports(self.snapshot, original, "test")
+            self.export.assert_called_once_with(self.snapshot, "test")
+            self.assertEqual("new reader", content._read_cache(self.snapshot)["key"])
+
     def test_studio_reports_all_source_inputs(self):
         project, path = self.studio_project()
         result = project.build_studio_project(path)
