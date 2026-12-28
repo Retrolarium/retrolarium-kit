@@ -112,4 +112,5 @@ jobs:
       - name: Format and guard checks
         run: |
           import subprocess, sys
+          subprocess.run([sys.executable, "tools/document_rom_revisions.py", "--check"], check=True)
           subprocess.run([sys.executable, "tools/test.py", "--suite", "checks", "--format"], check=True)

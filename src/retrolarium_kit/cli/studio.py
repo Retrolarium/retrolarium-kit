@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from retrolarium_kit.cli.common import print_json
+from retrolarium_kit.core.errors import KitError
 
 
 def command_studio_create(args: argparse.Namespace) -> None:
@@ -209,7 +210,7 @@ def command_studio_patch(args: argparse.Namespace) -> None:
         protect(*(Path(value) for key, value in source.items() if key.endswith("_path")))
         if "manifest_path" in source and output.is_relative_to(Path(source["manifest_path"]).parent):
             raise StudioProjectError("IPS output must be outside the source snapshot")
-        report = build_studio_project(args.project)
+        report = build_studio_project(args.project, flicky_level_writer=args.flicky_level_writer)
         original_path = _project_source(inspection)
         edited_path = root / report["artifact"]["path"]
     protect(original_path, edited_path)
@@ -307,7 +308,7 @@ def command_studio_alien_soldier_capture_tas(args: argparse.Namespace) -> None:
 
     gens = args.gens or os.environ.get("RETROLARIUM_GENS") or user_settings.get("gens")
     if not gens:
-        raise ValueError("name the Gens-automation build with --gens (it is remembered)")
+        raise KitError("name the Gens-automation build with --gens (it is remembered)")
     if args.gens:
         user_settings.put("gens", str(Path(args.gens).resolve()))
     root = Path(load_studio_project(args.project)["project_root"])
@@ -323,8 +324,11 @@ def command_studio_alien_soldier_demo_plan(args: argparse.Namespace) -> None:
 def command_studio_alien_soldier_demo_steps(args: argparse.Namespace) -> None:
     from retrolarium_kit.games.alien_soldier.demos import recorded_steps
 
-    steps = json.loads(args.steps.read_text(encoding="utf-8"))
-    print_json({"steps": recorded_steps(steps, args.recording.read_text(encoding="utf-8"))})
+    try:
+        steps = json.loads(args.steps.read_text(encoding="utf-8"))
+        print_json({"steps": recorded_steps(steps, args.recording.read_text(encoding="utf-8"))})
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        raise KitError(f"cannot read demo steps or recording {args.steps}: {exc}") from exc
 
 
 def command_studio_flicky_demo_plan(args: argparse.Namespace) -> None:
@@ -377,17 +381,20 @@ def command_studio_alien_soldier_sample_preview(args: argparse.Namespace) -> Non
 def command_studio_doraemon_world2_view(args: argparse.Namespace) -> None:
     from retrolarium_kit.games.doraemon.world2.routes import route_view
 
-    document = json.loads(args.document.read_text(encoding="utf-8"))
-    resources = {
-        item["id"]: {key: value for key, value in item.items() if key not in ("id", "kind", "codec")}
-        for item in document["resources"]
-    }
-    view = route_view(
-        resources["world2-screens"],
-        resources["world2-stage"],
-        resources["world2-branches"],
-        resources["world2-chapters"],
-    )
+    try:
+        document = json.loads(args.document.read_text(encoding="utf-8"))
+        resources = {
+            item["id"]: {key: value for key, value in item.items() if key not in ("id", "kind", "codec")}
+            for item in document["resources"]
+        }
+        view = route_view(
+            resources["world2-screens"],
+            resources["world2-stage"],
+            resources["world2-branches"],
+            resources["world2-chapters"],
+        )
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        raise KitError(f"cannot load World 2 from {args.document}: {exc}") from exc
     args.output.write_text(json.dumps(view, separators=(",", ":")), encoding="utf-8")
     print_json(
         {
@@ -628,7 +635,7 @@ def add_parsers(commands: argparse._SubParsersAction) -> None:
         "--flicky-level-writer", type=Path, help="the studio's retrolarium-flicky-level-writer, for Flicky"
     )
     studio_check.add_argument(
-        "--release", type=Path, help="also check the Retrolarium part of this 3.0/4.0 release manifest"
+        "--release", type=Path, help="also check the Retrolarium part of this 3.0 or 3.x release manifest"
     )
     studio_check.set_defaults(handler=command_studio_check)
     studio_open_rom = studio_commands.add_parser(
@@ -656,6 +663,7 @@ def add_parsers(commands: argparse._SubParsersAction) -> None:
     )
     studio_patch.add_argument("project", type=Path)
     studio_patch.add_argument("--output", type=Path, required=True)
+    studio_patch.add_argument("--flicky-level-writer", type=Path, help="native Flicky level writer executable")
     studio_patch.set_defaults(handler=command_studio_patch)
     studio_verify = studio_commands.add_parser(
         "verify", help="verify that the Studio artifact matches current documents"

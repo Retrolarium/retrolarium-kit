@@ -408,21 +408,24 @@ def load_check(path: Path) -> tuple[dict, Check]:
     """A game's movie check (``retrolarium.movie-check`` v1): the movie, the
     RAM cells, the frames to read them after, and the committed expected
     values."""
-    spec = json.loads(path.read_text(encoding="utf-8"))
-    if spec.get("schema") != "retrolarium.movie-check" or spec.get("schema_version") != 1:
-        raise MovieError(f"{path}: not a retrolarium.movie-check v1 file")
-    cells = tuple(
-        Cell(
-            name,
-            int(str(item["address"]), 0),
-            int(item.get("length", 1)),
-            item.get("space", "program"),
-            int(item.get("tolerance", 0)),
-            item.get("endian", "big"),
+    try:
+        spec = json.loads(path.read_text(encoding="utf-8"))
+        if spec.get("schema") != "retrolarium.movie-check" or spec.get("schema_version") != 1:
+            raise MovieError(f"{path}: not a retrolarium.movie-check v1 file")
+        cells = tuple(
+            Cell(
+                name,
+                int(str(item["address"]), 0),
+                int(item.get("length", 1)),
+                item.get("space", "program"),
+                int(item.get("tolerance", 0)),
+                item.get("endian", "big"),
+            )
+            for name, item in spec["cells"].items()
         )
-        for name, item in spec["cells"].items()
-    )
-    return spec, Check(cells, tuple(spec["frames"]))
+        return spec, Check(cells, tuple(spec["frames"]))
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        raise MovieError(f"cannot read movie check {path}: {exc}") from exc
 
 
 def compare(

@@ -1,5 +1,6 @@
 """Document recognized revisions from catalog metadata, without reading ROMs."""
 
+import argparse
 import json
 from pathlib import Path
 
@@ -7,6 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
     document = json.loads((ROOT / "src/retrolarium_kit/core/profiles/repositories.json").read_text(encoding="utf-8"))
     lines = [
         "# Recognized ROM revisions",
@@ -31,7 +35,20 @@ def main() -> None:
         "particular ROM filename. Renaming a file does not change its recognition hash.",
         "",
     ]
-    (ROOT / "docs/supported_roms.md").write_text("\n".join(lines), encoding="utf-8")
+    path = ROOT / "docs/supported_roms.md"
+    if args.check:
+        # Compare table cells, independent of Markdown wrapping and padding.
+        def rows(text):
+            return [
+                [cell.strip() for cell in line.strip("|").split("|")]
+                for line in text.splitlines()
+                if line.startswith("|")
+            ][2:]
+
+        if rows(path.read_text(encoding="utf-8")) != rows("\n".join(lines)):
+            parser.error("regenerate docs/supported_roms.md from the pinned catalog")
+    else:
+        path.write_text("\n".join(lines), encoding="utf-8")
 
 
 if __name__ == "__main__":

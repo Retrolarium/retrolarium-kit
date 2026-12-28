@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Report unavailable assembler packages in fresh checkouts. Accept a Flicky
+  level writer for IPS patches and show readable movie, demo and route errors.
+
 - Expand Solomon room streams after merging all edits, in direct builds and
   Studio alike. Use the revision container for NES launch validation and the
   assembler directory for older Nuts & Milk layouts.

@@ -335,7 +335,10 @@ def _suite_definition(
 
 def _packaged_payload(record: dict[str, Any]) -> bytes:
     relative = _relative_path(record["package_path"], "package_path")
-    payload = _package_root().joinpath(*relative.parts).read_bytes()
+    try:
+        payload = _package_root().joinpath(*relative.parts).read_bytes()
+    except OSError as exc:
+        raise BuildToolchainError(f"bundled payload is unavailable: {relative.as_posix()} ({exc})") from exc
     if len(payload) != record["size"] or _sha256_bytes(payload) != record["sha256"]:
         raise BuildToolchainError(f"bundled payload fails identity check: {relative.as_posix()}")
     return payload

@@ -56,8 +56,18 @@ def write_project(root: Path, rom: bytes | None = None) -> Path:
         "schema": "retrolarium.nes.disassembly",
         "schema_version": 1,
         "task": "nes.disassemble",
-        "input": {"sha256": digest(rom), "size": len(rom)},
+        "mode": "blind",
+        "input": {
+            "format": "ines",
+            "mapper": 0,
+            "mapper_profile": "nrom",
+            "regions": [],
+            "projections": [],
+            "sha256": digest(rom),
+            "size": len(rom),
+        },
         "backend": {
+            "id": "ghidra",
             "analysis_root": "analysis",
             "banks": [
                 {
@@ -80,8 +90,16 @@ def write_project(root: Path, rom: bytes | None = None) -> Path:
             "path": "analysis/pointers.json",
             "sha256": digest(b"pointers"),
         },
-        "source": {"units": ["generated/src/prg.asm"]},
+        "source": {
+            "dialect": "ca65",
+            "directory": "generated",
+            "coverage": "complete",
+            "whole_rom_fallback": False,
+            "units": ["generated/src/prg.asm"],
+        },
         "assets": {
+            "schema": "retrolarium.assets",
+            "schema_version": 1,
             "items": [
                 {
                     "id": "nes.container.header",
@@ -90,7 +108,7 @@ def write_project(root: Path, rom: bytes | None = None) -> Path:
                     "size": 4,
                     "sha256": digest(rom[:4]),
                 }
-            ]
+            ],
         },
         "operations": {
             "build": {

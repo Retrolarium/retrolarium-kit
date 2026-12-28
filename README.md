@@ -218,6 +218,13 @@ game descriptor together with the hashes of all files Python could run
 (including bytecode, extension libraries and import archives). A
 `.retrolarium-verified` inside a project is never trusted.
 
+When a catalog update changes a downloaded revision, Kit compares the previous
+and new pinned archives before replacing repository files. Your ROM and edits in
+`hack/` and `.retrolarium/` stay in place. If either archive is unavailable,
+retry when online. If a local source edit conflicts, save the edited source
+separately and restore the original before retrying. Keep the whole project
+directory until you have checked your edits in Studio.
+
 Projects from older versions and projects moved to another folder need one
 comparison with the pinned archive before running scripts. An offline attempt
 explains the missing verification and can be retried. Own Git checkouts are not

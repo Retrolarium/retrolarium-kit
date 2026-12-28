@@ -26,6 +26,22 @@ needs_payloads = unittest.skipUnless(BUILT, "the assemblers are not built (tools
 
 
 class BuildToolchainTests(unittest.TestCase):
+    def test_status_without_local_payloads(self) -> None:
+        from unittest.mock import patch
+        from retrolarium_kit.core import build_toolchains
+
+        manifest = load_build_toolchain_manifest()
+        with (
+            tempfile.TemporaryDirectory() as work,
+            patch.object(build_toolchains, "load_build_toolchain_manifest", return_value=manifest),
+            patch.object(build_toolchains, "_package_root", return_value=Path(work)),
+        ):
+            suites = packaged_toolchain_status()["suites"]
+        self.assertTrue(suites)
+        for suite in suites.values():
+            self.assertFalse(suite["available"])
+            self.assertIn("unavailable", suite["reason"])
+
     def test_host_names_are_stable(self) -> None:
         self.assertEqual(normalize_host("Windows", "AMD64"), "windows-x86_64")
         self.assertEqual(normalize_host("Linux", "x86_64"), "linux-x86_64")
