@@ -324,6 +324,46 @@ class ReaderCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(ReaderCatalogError, "refresh the game repository"):
             load(self.root)
 
+    def test_new_document_has_a_baseline_before_source_refresh(self) -> None:
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from retrolarium_kit.games.alien_soldier import content
+
+        project = self.root / "project"
+        original = self.root / "original"
+        snapshot = project / content.SOURCE_DIRECTORY
+        snapshot.mkdir(parents=True)
+        doc = SimpleNamespace(DOCUMENT="new.json")
+        with (
+            patch.object(
+                content.source_snapshot, "load_record", return_value={"revision": "jp", "rom": "reference.bin"}
+            ),
+            patch.object(content.GameNames, "load") as names,
+            patch.object(content.workspace, "DOCUMENTS", (doc,)),
+            patch.object(content, "_refresh_exports", return_value={"new.json": {"value": 1}}),
+            patch.object(content.source_snapshot, "current", return_value=False),
+            patch.object(content.source_snapshot, "refresh") as refresh,
+        ):
+            names.return_value.catalog.return_value = {}
+            content.refresh_source(self.root, project, original)
+            refresh.assert_called_once()
+            self.assertTrue(
+                content.source_snapshot.same_document(snapshot / "content/new.json", original / "content/new.json")
+            )
+
+    def test_movie_machine_uses_the_source_revision(self) -> None:
+        from retrolarium_kit.studio.source_games import source_game
+
+        game = source_game("alien-soldier.v1")
+        profile = self.root / "config/game_profile.json"
+        profile.parent.mkdir(exist_ok=True, parents=True)
+        profile.write_text(
+            json.dumps({"source": {"revisions": {"eu": {"machine": "megadriv"}, "jp": {"machine": "megadrij"}}}}),
+            encoding="utf-8",
+        )
+        self.assertEqual(game.repository_machine(self.root, "eu"), "megadriv")
+        self.assertEqual(game.repository_machine(self.root, "jp"), "megadrij")
+
     def test_a_legacy_snapshot_is_refreshed_before_the_new_reader_exports_it(self) -> None:
         from unittest.mock import patch
         from retrolarium_kit.games.alien_soldier import content

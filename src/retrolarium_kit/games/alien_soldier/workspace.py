@@ -92,6 +92,10 @@ def _revision(section: Mapping[str, Any], revision: str) -> Mapping[str, Any]:
         raise WorkspaceError(f"the profile does not build revision {revision!r}") from None
 
 
+def revision_machine(root: Path, revision: str) -> str | None:
+    return _revision(source_profile(root), revision).get("machine")
+
+
 def tree(root: Path, section: Mapping[str, Any], revision: str) -> SourceTree:
     entry = section["steps"][-1]["entry"]
     return SourceTree(Path(root), entry=entry, defines=_revision(section, revision)["symbols"])

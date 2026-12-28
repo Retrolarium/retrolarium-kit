@@ -410,6 +410,15 @@ def run_in_mame(
         return snapshot
 
 
+def _check_integer(value: object, field: str) -> int:
+    if isinstance(value, (int, str)) and not isinstance(value, bool):
+        try:
+            return int(value)
+        except ValueError:
+            pass
+    raise ValueError(f"{field} must be an integer")
+
+
 def load_check(path: Path) -> tuple[dict, Check]:
     """A game's movie check (``retrolarium.movie-check`` v1): the movie, the
     RAM cells, the frames to read them after, and the committed expected
@@ -418,6 +427,25 @@ def load_check(path: Path) -> tuple[dict, Check]:
         spec = json.loads(path.read_text(encoding="utf-8"))
         if spec.get("schema") != "retrolarium.movie-check" or spec.get("schema_version") != 1:
             raise MovieError(f"{path}: not a retrolarium.movie-check v1 file")
+        if not isinstance(spec.get("movie"), str) or not spec["movie"].strip():
+            raise ValueError("movie must name a recording")
+        if "offset" in spec:
+            spec["offset"] = _check_integer(spec["offset"], "offset")
+        if not isinstance(spec.get("frames"), list):
+            raise ValueError("frames must be a list")
+        frames = tuple("end" if f == "end" else _check_integer(f, "frame") for f in spec["frames"])
+        expected = spec.get("expected", {})
+        if not isinstance(expected, dict):
+            raise ValueError("expected must be a map of frames")
+        for label, values in expected.items():
+            if label != "end":
+                _check_integer(label, "expected frame")
+            if not isinstance(values, dict):
+                raise ValueError(f"expected frame {label} must contain cell values")
+            for name, value in values.items():
+                if not isinstance(value, str):
+                    raise ValueError(f"expected frame {label} cell {name} must contain hex bytes")
+                bytes.fromhex(value)
         cells = tuple(
             Cell(
                 name,
@@ -429,8 +457,8 @@ def load_check(path: Path) -> tuple[dict, Check]:
             )
             for name, item in spec["cells"].items()
         )
-        return spec, Check(cells, tuple(spec["frames"]))
-    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        return spec, Check(cells, frames)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError) as exc:
         raise MovieError(f"cannot read movie check {path}: {exc}") from exc
 
 

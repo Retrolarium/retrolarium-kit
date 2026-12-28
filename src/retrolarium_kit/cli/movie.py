@@ -40,7 +40,7 @@ def _play(args: argparse.Namespace, check_path: Path, *, watch: bool = False) ->
     movie = movies.read_movie(spec_path.parent / spec["movie"])
     # The movie's own offset (the one the Studio plays it with) and the
     # check's on top of it.
-    movie.offset += int(spec.get("offset", 0))
+    movie.offset += spec.get("offset", 0)
     stop_at = getattr(args, "stop_at", None)
     if stop_at:
         # Only the start of the movie: the checkpoints up to that frame, and
@@ -136,6 +136,7 @@ def command_plan(args: argparse.Namespace) -> None:
     from retrolarium_kit.core import movies
     from retrolarium_kit.core.project import launch_image_plan, revision_machine
     from retrolarium_kit.studio.repository import load_descriptor
+    from retrolarium_kit.studio.source_games import source_game
 
     machine = args.machine
     folder = args.movies
@@ -145,7 +146,10 @@ def command_plan(args: argparse.Namespace) -> None:
         rom = descriptor.root / revision.rom
         platform = descriptor.platform
         if machine is None:
-            machine = revision_machine(descriptor.id, revision.id)
+            game = source_game(descriptor.profile)
+            if game is not None:
+                machine = game.repository_machine(descriptor.root, revision.id)
+            machine = machine or revision_machine(descriptor.id, revision.id)
         folder = descriptor.root / "movies"
     else:
         rom = args.rom

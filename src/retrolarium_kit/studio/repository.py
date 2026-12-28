@@ -1131,7 +1131,7 @@ def _update_download(target: Path, previous: Path, fresh: Path) -> None:
         ):
             raise GameRepositoryError(f"cannot update repository path {path}")
         actual = _sha256(path) if path.is_file() else None
-        if actual == new.get(name):
+        if actual == new.get(name) or (actual is not None and old.get(name) == new.get(name)):
             continue  # Also resumes an interrupted update.
         if actual != old.get(name) or (path.exists() and not path.is_file()):
             raise GameRepositoryError(
@@ -1186,8 +1186,15 @@ def _upgrade_download(target: Path, source: str | None = None) -> bool:
         previous = archive("previous", {**entry, "commit": old["commit"], "content_sha256": old["content_sha256"]})
         fresh = archive("current", entry)
         repository_trust.clear_bytecode_caches(target)
-        _update_download(target, previous, fresh)
         expected = repository_trust.script_files(fresh, [entry["descriptor"]])
+        # Do not advance any files before detecting script conflicts. A
+        # retry may have either the old or the new copy of each script.
+        prior = repository_trust.script_files(previous)
+        local = repository_trust.script_files(target)
+        for name, digest in local.items():
+            if digest not in (prior.get(name), expected.get(name)):
+                raise GameRepositoryError(f"additional local scripts or edits in {target}: {name}")
+        _update_download(target, previous, fresh)
         if expected != repository_trust.script_files(target, [entry["descriptor"]]):
             raise GameRepositoryError(f"additional local scripts in {target}; review the downloaded sources")
         repository_trust.write_marker(

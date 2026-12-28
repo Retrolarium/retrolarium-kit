@@ -181,12 +181,42 @@ def _record_shape(resource: dict[str, Any]) -> tuple[object, int]:
     return names, len(records) if isinstance(records, list) else -1
 
 
+def _read_bundle(path: Path) -> dict:
+    try:
+        bundle = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise StudioProjectError(f"cannot read resource bundle {path}: {exc}") from exc
+    resources = bundle.get("resources") if isinstance(bundle, dict) else None
+    if not isinstance(resources, list) or not all(
+        isinstance(item, dict) and isinstance(item.get("id"), str) for item in resources
+    ):
+        raise StudioProjectError(f"{path}: expected a resource list with string IDs")
+    return bundle
+
+
 def merge_bundle(document: dict, fresh: dict, original: Path) -> list[str]:
     """Merge a profile in its current order, never discarding an edit."""
     present = {item["id"] for item in document["resources"]}
     if len(present) != len(document["resources"]):
         raise StudioProjectError("duplicate resources in edited bundle")
     by_id = {item.get("id"): item for item in document["resources"]}
+    previous = {}
+    if original.is_file():
+        previous = {item["id"]: item for item in _read_bundle(original)["resources"]}
+    adopted = []
+    for item in fresh["resources"]:
+        name = item["id"]
+        mine = by_id.get(name)
+        if mine is None or mine == item:
+            continue
+        if mine == previous.get(name):
+            by_id[name] = item
+            adopted.append(name)
+        elif name in previous and (
+            mine.get("codec") != item.get("codec")
+            or (item.get("codec") == "nes.record-table.v1" and _record_shape(mine) != _record_shape(item))
+        ):
+            raise StudioProjectError(f"cannot update edited resource {name}: incompatible profile")
     # Tables read from the game (nes.byte-tables.v1) are never edited: a
     # newer kit's set replaces the project's.
     refreshed = [
@@ -208,19 +238,15 @@ def merge_bundle(document: dict, fresh: dict, original: Path) -> list[str]:
         ):
             by_id[item["id"]] = {**mine, "fields": item["fields"], "record_labels": item["record_labels"]}
             described.append(item["id"])
-    added = [item["id"] for item in fresh["resources"] if item["id"] not in present] + refreshed + described
+    added = [item["id"] for item in fresh["resources"] if item["id"] not in present] + adopted + refreshed + described
     for item in fresh["resources"]:
         if item["id"] in refreshed:
             by_id[item["id"]] = item
     removed = present - {item["id"] for item in fresh["resources"]}
-    if removed:
-        old = {}
-        if original.is_file():
-            old = {item["id"]: item for item in json.loads(original.read_text(encoding="utf-8"))["resources"]}
-        for name in sorted(removed):
-            if old.get(name) != by_id[name]:
-                raise StudioProjectError(f"cannot remove resource {name}: edited or missing original")
-            added.append(name)
+    for name in sorted(removed):
+        if previous.get(name) != by_id[name]:
+            raise StudioProjectError(f"cannot remove resource {name}: edited or missing original")
+        added.append(name)
     ordered = [by_id.get(item["id"], item) for item in fresh["resources"]]
     if ordered != document["resources"] and not added:
         added = [item["id"] for item in ordered]
@@ -244,7 +270,7 @@ def _add_bundle_resources(path: Path, *, profile: str, codec: str) -> list[str]:
     if tab is None:
         raise StudioProjectError(f"the project has no {codec} tab")
     document_path = Path(tab["document_path"])
-    document = json.loads(document_path.read_text(encoding="utf-8"))
+    document = _read_bundle(document_path)
     descriptor, temporary_name = tempfile.mkstemp(prefix=".bundle-upgrade-", suffix=".json", dir=document_path.parent)
     os.close(descriptor)
     temporary = Path(temporary_name)
@@ -252,7 +278,7 @@ def _add_bundle_resources(path: Path, *, profile: str, codec: str) -> list[str]:
         # By name: a revision with a demo (All Night Nippon, Super Mario
         # Bros. 2) extracts the demo by default.
         extract_game(_project_source(inspection), temporary, resource="resource-bundle")
-        fresh = json.loads(temporary.read_text(encoding="utf-8"))
+        fresh = _read_bundle(temporary)
     finally:
         temporary.unlink(missing_ok=True)
     original = project_file.parent / "original" / document_path.name

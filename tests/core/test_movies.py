@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -143,6 +144,25 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual(
             ("Any%", "tas", True), (listed["tas.fm2"]["title"], listed["tas.fm2"]["kind"], listed["tas.fm2"]["checked"])
         )
+
+    def test_movie_checks_validate_fields_before_playback(self) -> None:
+        spec = dict(schema="retrolarium.movie-check", schema_version=1, cells={}, frames=["10", "end"])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sample.check.json"
+            for fields, reason in [
+                ({}, "movie"),
+                ({"offset": "later"}, "offset"),
+                ({"frames": ["later"]}, "frame"),
+                ({"expected": {"later": {}}}, "expected frame"),
+                ({"expected": {"end": []}}, "cell"),
+            ]:
+                data = {**spec, "movie": "sample.fm2", **fields} if fields else spec
+                path.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaisesRegex(MovieError, f"sample.check.json.*{reason}"):
+                    movies.load_check(path)
+            path.write_text(json.dumps({**spec, "movie": "sample.fm2", "offset": "-2"}), encoding="utf-8")
+            metadata, check = movies.load_check(path)
+            self.assertEqual((metadata["offset"], check.frames), (-2, (10, "end")))
 
     def test_snapshots_compare_cell_by_cell(self) -> None:
         expected = {"100": {"lives": "03"}, "end": {"lives": "01", "score": "0120"}}

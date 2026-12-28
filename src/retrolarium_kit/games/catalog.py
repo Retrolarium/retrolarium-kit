@@ -701,7 +701,7 @@ def _read_image(path: Path, custom_profile: Path | None) -> tuple[bytes, GamePro
 def _load_json(path: Path) -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise AuthoringError(f"cannot read authoring document {path}: {exc}") from exc
     if not isinstance(value, dict):
         raise AuthoringError("authoring document must be a JSON object")

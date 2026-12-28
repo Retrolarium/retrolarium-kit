@@ -2,6 +2,13 @@
 
 ## 0.6.0 — Unreleased
 
+- Preserve local edits during source updates and check script changes before
+  replacing files. Refresh resource layouts and Alien Soldier baselines without
+  losing edits. Select the movie machine for the active revision.
+
+- Name unreadable documents and invalid movie check fields in diagnostics. Keep
+  CLI help available without importing project handlers.
+
 - Report unavailable assembler packages in fresh checkouts. Accept a Flicky
   level writer for IPS patches and show readable movie, demo and route errors.
 

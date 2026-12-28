@@ -111,12 +111,16 @@ class SourceRefreshTests(unittest.TestCase):
             for root in (old, new, local):
                 root.mkdir()
                 (root / "source").write_bytes(b"old")
+            for root in (old, new, local):
+                (root / "level.asm").write_text("unchanged", encoding="utf-8")
+            (local / "level.asm").write_text("edited", encoding="utf-8")
             (new / "source").write_bytes(b"new")
             (new / "profile").write_bytes(b"data")
             for folder in ("hack", ".retrolarium"):
                 (local / folder).mkdir()
                 (local / folder / "edit").write_bytes(b"mine")
             repository._update_download(local, old, new)
+            self.assertEqual((local / "level.asm").read_text(encoding="utf-8"), "edited")
             self.assertEqual((local / "source").read_bytes(), b"new")
             self.assertEqual((local / "profile").read_bytes(), b"data")
             for folder in ("hack", ".retrolarium"):

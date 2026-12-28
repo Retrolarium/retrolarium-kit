@@ -190,7 +190,7 @@ def refresh_source(source_root: Path, project_root: Path, original: Path) -> lis
             for relative, document in exported.items()
             if relative in derived or f"{CONTENT}/{relative}" in missing
         }
-        pending: dict[Path, dict] = {}
+        pending = {original / CONTENT / name: doc for name, doc in refreshed.items() if f"{CONTENT}/{name}" in missing}
         # An edited document whose payloads this kit reads differently (a
         # staging buffer that is not a map, art a loader sends to VRAM)
         # follows the source: payloads it no longer has go when unedited,
@@ -243,7 +243,12 @@ def machine(project_root: Path) -> str | None:
     """The MAME machine the revision runs on (its region's console)."""
     snapshot = Path(project_root) / SOURCE_DIRECTORY
     revision = source_snapshot.load_record(snapshot)["revision"]
-    return workspace.source_profile(snapshot)["revisions"][revision].get("machine")
+    return revision_machine(snapshot, revision)
+
+
+def revision_machine(root: Path, revision: str) -> str | None:
+    """Read the regional console from a checkout or its project snapshot."""
+    return workspace.revision_machine(root, revision)
 
 
 def _add_missing(snapshot: Path, revision: str) -> None:

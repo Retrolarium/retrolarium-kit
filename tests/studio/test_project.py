@@ -217,6 +217,48 @@ class StudioProjectTests(unittest.TestCase):
             with self.assertRaisesRegex(StudioProjectError, r"must use the \.rlj"):
                 load_studio_project(retired)
 
+    def test_unreadable_documents_report_the_filename(self) -> None:
+        from retrolarium_kit.games.catalog import AuthoringError, _load_json
+        from retrolarium_kit.studio.create import _read_bundle
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "broken.json"
+            for content in ("{}".encode("utf-16"), b"{"):
+                path.write_bytes(content)
+                with self.assertRaisesRegex(AuthoringError, "broken.json"):
+                    _load_json(path)
+                with self.assertRaisesRegex(StudioProjectError, "broken.json"):
+                    _read_bundle(path)
+                self.assertEqual(path.read_bytes(), content)
+
+    def test_table_shape_follows_only_an_unedited_original(self) -> None:
+        from retrolarium_kit.studio.create import merge_bundle
+
+        def bundle(key, value):
+            return {
+                "resources": [
+                    {
+                        "codec": "nes.record-table.v1",
+                        "id": "table",
+                        "fields": [{"name": key}],
+                        "records": [{key: value}],
+                    }
+                ]
+            }
+
+        with tempfile.TemporaryDirectory() as temporary:
+            original = Path(temporary) / "base.json"
+            original.write_text(json.dumps(bundle("old", 1)), encoding="utf-8")
+            fresh = bundle("new", 1)
+            clean = bundle("old", 1)
+            self.assertEqual(merge_bundle(clean, fresh, original), ["table"])
+            self.assertEqual(clean, fresh)
+            edited = bundle("old", 3)
+            with self.assertRaisesRegex(StudioProjectError, "incompatible profile"):
+                merge_bundle(edited, fresh, original)
+            self.assertEqual(edited, bundle("old", 3))
+            self.assertEqual(json.loads(original.read_text(encoding="utf-8")), bundle("old", 1))
+
     def test_merge_follows_profile_and_preserves_edits(self) -> None:
         from retrolarium_kit.studio.create import merge_bundle
 

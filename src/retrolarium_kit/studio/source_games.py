@@ -49,6 +49,7 @@ class SourceGame:
     errors: tuple[type[Exception], ...] = (ValueError,)
     machine: Callable[[Path], str | None] = lambda project: None  # the MAME machine a project runs on
     original: Callable[[Path], Path] | None = None  # project folder -> the unedited ROM in its snapshot
+    repository_machine: Callable[[Path, str], str | None] = lambda root, revision: None
 
     @property
     def manifest(self) -> str:
@@ -135,6 +136,7 @@ def _alien_soldier() -> SourceGame:
         build=lambda project, **_: content.build(project),
         errors=(content.AlienSoldierContentError,),
         machine=content.machine,
+        repository_machine=content.revision_machine,
         original=lambda project: (
             project / content.SOURCE_DIRECTORY / source_snapshot.load_record(project / content.SOURCE_DIRECTORY)["rom"]
         ),

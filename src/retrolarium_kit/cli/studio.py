@@ -11,7 +11,6 @@ import json
 from pathlib import Path
 
 from retrolarium_kit.cli.common import print_json
-from retrolarium_kit.core.errors import KitError
 
 
 def command_studio_create(args: argparse.Namespace) -> None:
@@ -303,6 +302,7 @@ def command_studio_alien_soldier_capture_tas(args: argparse.Namespace) -> None:
     import os
 
     from retrolarium_kit.core import user_settings
+    from retrolarium_kit.core.errors import KitError
     from retrolarium_kit.games.alien_soldier.tas_capture import capture_tas
     from retrolarium_kit.studio.project import load_studio_project
 
@@ -322,6 +322,7 @@ def command_studio_alien_soldier_demo_plan(args: argparse.Namespace) -> None:
 
 
 def command_studio_alien_soldier_demo_steps(args: argparse.Namespace) -> None:
+    from retrolarium_kit.core.errors import KitError
     from retrolarium_kit.games.alien_soldier.demos import recorded_steps
 
     try:
@@ -379,6 +380,7 @@ def command_studio_alien_soldier_sample_preview(args: argparse.Namespace) -> Non
 
 
 def command_studio_doraemon_world2_view(args: argparse.Namespace) -> None:
+    from retrolarium_kit.core.errors import KitError
     from retrolarium_kit.games.doraemon.world2.routes import route_view
 
     if args.output.exists() and args.output.samefile(args.document):
