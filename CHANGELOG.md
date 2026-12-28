@@ -2,6 +2,10 @@
 
 ## 0.6.0 — Unreleased
 
+- Expand Solomon room streams after merging all edits, in direct builds and
+  Studio alike. Use the revision container for NES launch validation and the
+  assembler directory for older Nuts & Milk layouts.
+
 - Refresh downloaded source files against the previous and current pins. Leave
   edits and project state in place. Skip unrelated broken repositories when
   locating a ROM and let Studio lock its revision before preparation.

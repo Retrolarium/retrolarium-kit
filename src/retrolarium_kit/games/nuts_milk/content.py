@@ -285,7 +285,7 @@ def _check_native_layout(snapshot: Path, revision: str, debug: Path) -> None:
         if "match" in settings:
             raise NutsMilkContentError("native layout contract must use this revision's own build symbols")
         settings["dbg"] = debug.relative_to(snapshot).as_posix()
-        problems = profile_tables.check(snapshot, spec, {revision})
+        problems = profile_tables.check(snapshot, spec, {revision}, assembly_root=debug.parent.parent)
         if problems:
             raise NutsMilkContentError("native resource layout changed: " + "; ".join(problems))
     except (

@@ -475,6 +475,7 @@ def build_rooms(
         encoded.extend(room.brown)
         encoded.extend(room.white)
     file_offset = len(image.header) + len(image.trainer) + offset
+    room_file_offset = file_offset
     expected = source[file_offset : file_offset + len(encoded)]
     changes = [
         Change(
@@ -582,7 +583,7 @@ def build_rooms(
         "size": len(output),
         "changed_bytes": sum(left != right for left, right in zip(source, output)),
         "room_count": count,
-        "room_block_file_offset": file_offset,
+        "room_block_file_offset": room_file_offset,
         "room_block_bytes": len(encoded),
         **stream_reports,
     }

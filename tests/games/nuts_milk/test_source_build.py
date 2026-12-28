@@ -76,6 +76,15 @@ class NativeLayoutTests(unittest.TestCase):
             f'sym\tname="SyntheticTable",type=lab,val=0x{0x8000 + offset:X},def=0\n'
         )
 
+    def test_generated_assembly_paths_are_relative_to_assembler(self):
+        self.write_debug(2)
+        generated = self.snapshot / "generated"
+        (generated / "build").mkdir(parents=True)
+        (generated / "main.asm").write_bytes((self.snapshot / "src/main.asm").read_bytes())
+        dbg = generated / "build/source-base.dbg"
+        dbg.write_bytes(self.debug.read_bytes().replace(b"src/main.asm", b"main.asm"))
+        content._check_native_layout(self.snapshot, "jp", dbg)
+
     def test_native_layout_uses_the_current_build_debug_file(self):
         self.write_debug(2)
         content._check_native_layout(self.snapshot, "jp", self.debug)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -21,11 +22,11 @@ from retrolarium_kit.core.game_profiles import (
     game_profiles,
     recognize_revision,
 )
-from retrolarium_core.ines import load_ines
 from retrolarium_kit.platform.nes.resources import (
     ADAPTER_CODEC as NES_RESOURCE_ADAPTER_CODEC,
     DOCUMENT_SCHEMA as NES_RESOURCE_DOCUMENT_SCHEMA,
     NesResourceBundleDocument,
+    revision_image,
     build_resources,
     decode_resources,
     inspection_details as nes_resource_details,
@@ -37,6 +38,7 @@ from retrolarium_kit.games.solomon.rooms import (
     DOCUMENT_SCHEMA as SOLOMON_ROOM_DOCUMENT_SCHEMA,
     SolomonRoomDocument,
     build_rooms as build_solomon_rooms,
+    expand_room_build,
     decode_rooms as decode_solomon_rooms,
     parse_room_document as parse_solomon_room_document,
 )
@@ -206,6 +208,15 @@ class _NesResourceAuthoringAdapter:
     document_schema = NES_RESOURCE_DOCUMENT_SCHEMA
 
 
+def _expanded_result(source: bytes, result: bytes, expansion: dict[str, object]) -> dict[str, object]:
+    return {
+        "size": len(result),
+        "output_sha256": hashlib.sha256(result).hexdigest(),
+        "changed_bytes": sum(a != b for a, b in zip(source, result)) + len(result) - len(source),
+        "expansion": expansion,
+    }
+
+
 class _SolomonRoomAuthoringAdapter:
     def decode(self, payload: bytes, profile: GameProfile, revision: RevisionSpec) -> SolomonRoomDocument:
         return decode_solomon_rooms(payload, profile, revision)
@@ -220,7 +231,11 @@ class _SolomonRoomAuthoringAdapter:
         profile: GameProfile,
         revision: RevisionSpec,
     ) -> tuple[bytes, dict[str, object]]:
-        return build_solomon_rooms(payload, document, profile, revision)
+        rebuilt, report = build_solomon_rooms(payload, document, profile, revision)
+        if document.expanded_rom:
+            rebuilt, expansion = expand_room_build(rebuilt, document, revision)
+            report.update(_expanded_result(payload, rebuilt, expansion))
+        return rebuilt, report
 
     @staticmethod
     def details(document: SolomonRoomDocument) -> dict[str, int]:
@@ -861,6 +876,7 @@ def build_game_documents(
         raise AuthoringError("composed game build needs at least one document")
     payload, profile, revision = _read_image(path, custom_profile)
     merged = bytearray(payload)
+    expanded_rooms = None
     owners: dict[int, tuple[Path, int]] = {}
     builds: list[dict[str, object]] = []
     schemas: set[str] = set()
@@ -872,7 +888,12 @@ def build_game_documents(
         schemas.add(schema)
         adapter = _adapter_for_document(value, profile, revision)
         document = adapter.parse(value, profile, revision)
-        rebuilt, report = adapter.build(payload, document, profile, revision)
+        # Merge every edit at its original offset before moving the banks.
+        if isinstance(document, SolomonRoomDocument) and document.expanded_rom:
+            expanded_rooms = document
+            rebuilt, report = build_solomon_rooms(payload, document, profile, revision)
+        else:
+            rebuilt, report = adapter.build(payload, document, profile, revision)
         if len(rebuilt) != len(payload):
             raise AuthoringError(f"authoring document {document_path} changed the game image size")
         for offset, (before, after) in enumerate(zip(payload, rebuilt)):
@@ -892,13 +913,19 @@ def build_game_documents(
                 "build": report,
             }
         )
-    _atomic_write(output, bytes(merged), durable=False)
+    final = bytes(merged)
+    extra = {}
+    if expanded_rooms is not None:
+        final, expansion = expand_room_build(final, expanded_rooms, revision)
+        extra = _expanded_result(payload, final, expansion)
+    _atomic_write(output, final, durable=False)
     result: dict[str, object] = {
         "schema": "retrolarium.composed-game-build",
         "schema_version": 1,
         "game": profile.game_id,
         "revision": revision.revision_id,
         "changed_bytes": len(owners),
+        **extra,
         "builds": builds,
         "output": str(output.resolve()),
     }
@@ -911,8 +938,9 @@ def build_game_documents(
 def _validate_built_image(artifact: Path, profile: GameProfile, revision: RevisionSpec) -> None:
     if profile.platform != "nes":
         raise AuthoringError(f"no direct authoring launch validator for {profile.platform}")
-    image = load_ines(artifact)
-    if artifact.stat().st_size != revision.size or image.mapper != revision.mapper:
+    data = artifact.read_bytes()
+    image = revision_image(data, revision)
+    if len(data) != revision.size or (image is not None and image.mapper != revision.mapper):
         raise AuthoringError("edited image container, size or mapper differs from its base revision")
 
 

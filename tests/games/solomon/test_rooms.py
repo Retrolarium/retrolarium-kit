@@ -128,6 +128,23 @@ class SolomonRoomsTest(unittest.TestCase):
         with self.assertRaisesRegex(SolomonError, "arena capacity"):
             build_rooms(image, parse_room_document(document, profile, revision), profile, revision)
 
+    def test_direct_adapter_finishes_expansion(self) -> None:
+        from unittest.mock import patch
+        from retrolarium_kit.games import catalog
+
+        source, profile, revision = fixture()
+        document = replace(decode_rooms(source, profile, revision), expanded_rom=True)
+        final = source + bytes(32)
+        with (
+            patch.object(catalog, "build_solomon_rooms", return_value=(source, {})),
+            patch.object(catalog, "expand_room_build", return_value=(final, {"mapper": 66})) as expand,
+        ):
+            image, report = catalog._SolomonRoomAuthoringAdapter().build(source, document, profile, revision)
+        expand.assert_called_once_with(source, document, revision)
+        self.assertEqual(image, final)
+        self.assertEqual(report["output_sha256"], hashlib.sha256(final).hexdigest())
+        self.assertEqual(report["size"], len(final))
+
     def test_round_trip_and_localized_edit(self) -> None:
         image, profile, revision = fixture()
         decoded = decode_rooms(image, profile, revision)

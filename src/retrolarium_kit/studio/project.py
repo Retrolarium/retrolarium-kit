@@ -933,7 +933,7 @@ def build_studio_project(
             os.replace(temporary, output)
         finally:
             temporary.unlink(missing_ok=True)
-    expansion = _expand_solomon_build(base_artifact, output, authoring_documents)
+    expansion = authoring.get("expansion") if authoring else None
     _validate_container(output, inspection["project"]["platform"], rom_mode=rom_mode)
 
     report = {
@@ -963,43 +963,6 @@ def build_studio_project(
     if expansion is not None:
         report["expansion"] = expansion
     return _publish_build(inspection, report)
-
-
-def _expand_solomon_build(
-    base_artifact: Path,
-    output: Path,
-    documents: list[Path],
-) -> dict[str, Any] | None:
-    """Rewrite a Solomon's Key build in the expanded mapper-66 layout when its
-    rooms document asks for it (solomon_expansion)."""
-    from retrolarium_kit.games.catalog import _read_image
-    from retrolarium_kit.games.solomon.rooms import expand_room_build, parse_room_document
-
-    for document_path in documents:
-        try:
-            value = json.loads(document_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-            raise StudioProjectError(f"cannot read {document_path}: {exc}") from exc
-        if (
-            not isinstance(value, Mapping)
-            or value.get("schema") != "retrolarium.solomon-rooms"
-            or value.get("expanded_rom") is not True
-        ):
-            continue
-        _payload, profile, revision = _read_image(base_artifact, None)
-        document = parse_room_document(value, profile, revision)
-        expanded, report = expand_room_build(output.read_bytes(), document, revision)
-        descriptor, temporary_name = tempfile.mkstemp(prefix=f".{output.name}.", suffix=".tmp", dir=output.parent)
-        temporary = Path(temporary_name)
-        try:
-            with os.fdopen(descriptor, "wb") as stream:
-                # A built image: the next build makes it again, so no fsync.
-                stream.write(expanded)
-            os.replace(temporary, output)
-        finally:
-            temporary.unlink(missing_ok=True)
-        return report
-    return None
 
 
 def _flicky_documents() -> dict[str, str]:

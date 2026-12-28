@@ -197,14 +197,16 @@ def load_spec(game_root: Path, spec_path: Path | None = None) -> dict:
         raise ProfileTablesError(f"cannot read {path}: {exc}") from exc
 
 
-def resolve_all(game_root: Path, spec: dict, revisions: set[str] | None = None) -> dict[str, dict]:
+def resolve_all(
+    game_root: Path, spec: dict, revisions: set[str] | None = None, *, assembly_root: Path | None = None
+) -> dict[str, dict]:
     """Every revision's tables: only the given revisions, and a revision
     found by match only when its image and its reference are here."""
     output: dict[str, dict] = {}
     for revision, settings in spec["revisions"].items():
         if "match" in settings or (revisions is not None and revision not in revisions):
             continue
-        debug = DebugInfo(game_root / settings["dbg"], game_root)
+        debug = DebugInfo(game_root / settings["dbg"], assembly_root or game_root)
         output[revision] = resolve(spec["engines"][settings["engine"]], debug, settings["offsets"])
     for revision, settings in spec["revisions"].items():
         if "match" not in settings or (revisions is not None and revision not in revisions):
@@ -310,7 +312,9 @@ def _profile_tables(
     return recorded
 
 
-def check(game_root: Path, spec: dict, revisions: set[str] | None = None) -> list[str]:
+def check(
+    game_root: Path, spec: dict, revisions: set[str] | None = None, *, assembly_root: Path | None = None
+) -> list[str]:
     """Where config/game_profile.json disagrees with the tables the builds
     give (empty when it agrees)."""
     path = game_root / "config" / "game_profile.json"
@@ -318,7 +322,7 @@ def check(game_root: Path, spec: dict, revisions: set[str] | None = None) -> lis
         profile = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ProfileTablesError(f"cannot read {path}: {exc}") from exc
-    built = resolve_all(game_root, spec, revisions)
+    built = resolve_all(game_root, spec, revisions, assembly_root=assembly_root)
     problems = []
     for revision, tables in built.items():
         settings = spec["revisions"][revision]

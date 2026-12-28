@@ -221,7 +221,7 @@ def _resource_specs(profile: GameProfile, revision: RevisionSpec) -> tuple[Resou
     return tuple(resources)
 
 
-def _revision_image(source: bytes, revision: RevisionSpec):
+def revision_image(source: bytes, revision: RevisionSpec):
     if revision.container == "ines":
         return parse_ines(source)
     if revision.container == "ines-pc10":
@@ -952,7 +952,7 @@ def _decode_profile_resource(
 def decode_resources(source: bytes, profile: GameProfile, revision: RevisionSpec) -> NesResourceBundleDocument:
     if hashlib.sha256(source).hexdigest() != revision.sha256:
         raise NesResourceError("resource source does not match the selected revision")
-    image = _revision_image(source, revision)
+    image = revision_image(source, revision)
     if revision.mapper is not None and image is not None and image.mapper != revision.mapper:
         raise NesResourceError("resource profile mapper differs from the source image")
     resources = tuple(
@@ -1036,7 +1036,7 @@ def build_resources(
     source_sha256 = hashlib.sha256(source).hexdigest()
     if source_sha256 != revision.sha256 or document.source_sha256 != revision.sha256:
         raise NesResourceError("NES resource build source identity mismatch")
-    _revision_image(source, revision)
+    revision_image(source, revision)
     specs = _resource_specs(profile, revision)
     changes = []
     reports = []
