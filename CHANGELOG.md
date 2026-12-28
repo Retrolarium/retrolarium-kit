@@ -2,6 +2,10 @@
 
 ## 0.6.0 — Unreleased
 
+- Refresh downloaded source files against the previous and current pins. Leave
+  edits and project state in place. Skip unrelated broken repositories when
+  locating a ROM and let Studio lock its revision before preparation.
+
 - Protect existing files during game extraction and project upgrades. Refresh
   read-only tables on prepare and keep Alien Soldier originals intact when a
   later document conflicts with the new profile.

@@ -104,6 +104,25 @@ def write_repository(root: Path, descriptor: str = DESCRIPTOR) -> Path:
     return root / "pacman.rlj"
 
 
+class SourceRefreshTests(unittest.TestCase):
+    def test_move_to_new_sources_preserves_local_work(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            old, new, local = (Path(work) / name for name in ("old", "new", "local"))
+            for root in (old, new, local):
+                root.mkdir()
+                (root / "source").write_bytes(b"old")
+            (new / "source").write_bytes(b"new")
+            (new / "profile").write_bytes(b"data")
+            for folder in ("hack", ".retrolarium"):
+                (local / folder).mkdir()
+                (local / folder / "edit").write_bytes(b"mine")
+            repository._update_download(local, old, new)
+            self.assertEqual((local / "source").read_bytes(), b"new")
+            self.assertEqual((local / "profile").read_bytes(), b"data")
+            for folder in ("hack", ".retrolarium"):
+                self.assertEqual((local / folder / "edit").read_bytes(), b"mine")
+
+
 class IpsTests(unittest.TestCase):
     def test_patch_round_trips_changes_and_growth(self) -> None:
         original = bytes(range(256)) * 4

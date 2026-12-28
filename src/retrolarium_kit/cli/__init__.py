@@ -70,7 +70,9 @@ def _expected_errors() -> tuple[type[BaseException], ...]:
 def _places(args: argparse.Namespace) -> list[Path]:
     """The files and folders a command was given, and the current folder."""
     places = [Path.cwd()]
-    for value in vars(args).values():
+    for key, value in vars(args).items():
+        if key == "known":
+            continue  # optional repositories are loaded individually in open_rom
         items = value if isinstance(value, (list, tuple)) else [value]
         places.extend(item for item in items if isinstance(item, Path))
     return places

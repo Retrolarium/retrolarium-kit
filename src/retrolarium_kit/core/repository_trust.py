@@ -274,12 +274,8 @@ def write_marker(
             temporary.unlink(missing_ok=True)
 
 
-def read_marker(root: Path) -> dict[str, Any] | None:
-    """A user-owned record for this root and current catalog, or None.
-
-    Legacy markers in the project are deliberately ignored. Invalid or stale
-    external records trigger the normal comparison to the pinned archive.
-    """
+def stored_record(root: Path) -> dict[str, Any] | None:
+    """Historical download metadata, never evidence of current verification."""
     root = root.resolve()
     path = record_path(root)
     if path.resolve().is_relative_to(root):
@@ -300,6 +296,14 @@ def read_marker(root: Path) -> dict[str, Any] | None:
         or not isinstance(document.get("scripts"), dict)
         or not all(isinstance(document.get(key), str) for key in ("repository", "commit", "content_sha256", "url"))
     ):
+        return None
+    return document
+
+
+def read_marker(root: Path) -> dict[str, Any] | None:
+    """Only records that match the current catalog authorize verification."""
+    document = stored_record(root)
+    if document is None:
         return None
     # The bundled catalog is the authority, never project metadata.
     entries = catalog.repository_catalog()

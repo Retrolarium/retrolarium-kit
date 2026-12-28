@@ -623,6 +623,8 @@ def prepare_revision(descriptor: GameDescriptor, revision_id: str, *, rom: Path 
     """Make one revision ready to open and return its generated project."""
     from retrolarium_kit.games.catalog import extract_game
 
+    if _upgrade_download(descriptor.root):
+        descriptor = load_descriptor(descriptor.path)
     revision = descriptor.revision(revision_id)
     target = descriptor.root / revision.rom
     if rom is not None:
@@ -1110,6 +1112,92 @@ def _record_refusal(target: Path, entry: Mapping[str, Any], scripts: str, reason
         pass  # Only a cache: the next build checks again.
 
 
+def _archive_files(root: Path) -> dict[str, str]:
+    return {path.relative_to(root).as_posix(): _sha256(path) for path in root.rglob("*") if path.is_file()}
+
+
+def _update_download(target: Path, previous: Path, fresh: Path) -> None:
+    """Replace only files owned by the preceding archive, never user work."""
+    old, new = _archive_files(previous), _archive_files(fresh)
+    changes = []
+    for name in sorted(old.keys() | new.keys()):
+        path = target / name
+        if (
+            PurePosixPath(name).parts[0] in {HACK_DIRECTORY, WORKSPACE_DIRECTORY}
+            or path.resolve() != target.resolve() / name
+        ):
+            raise GameRepositoryError(f"cannot update repository path {path}")
+        actual = _sha256(path) if path.is_file() else None
+        if actual == new.get(name):
+            continue  # Also resumes an interrupted update.
+        if actual != old.get(name) or (path.exists() and not path.is_file()):
+            raise GameRepositoryError(
+                f"local changes in {path}; keep a copy and restore the old source before updating"
+            )
+        changes.append(name)
+    applied = []
+    try:
+        for name in changes:
+            path = target / name
+            if name in new:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write(path, (fresh / name).read_bytes())
+            else:
+                path.unlink()
+            applied.append(name)
+    except OSError:
+        for name in reversed(applied):
+            if name in old:
+                atomic_write(target / name, (previous / name).read_bytes())
+            else:
+                (target / name).unlink()
+        raise
+
+
+def _upgrade_download(target: Path, source: str | None = None) -> bool:
+    if (target / ".git").exists():
+        return False
+    old = repository_trust.stored_record(target)
+    if not old:
+        return False
+    catalog = repository_catalog()
+    entry = catalog["games"].get(old["game"])
+    if (
+        not entry
+        or old["repository"] != entry["repository"]
+        or (old["commit"], old["content_sha256"]) == (entry["commit"], entry["content_sha256"])
+    ):
+        return False
+    if not re.fullmatch(r"[a-f0-9]{40}", old["commit"]):
+        raise GameRepositoryError(f"unknown previous revision for {target}")
+    with tempfile.TemporaryDirectory(prefix="retrolarium-update-") as work:
+
+        def archive(label: str, pin: Mapping[str, Any]) -> Path:
+            folder = Path(work) / label
+            folder.mkdir()
+            root = download_repository(_archive_url(catalog, pin, source), folder)
+            if repository_trust.tree_digest(root) != pin["content_sha256"]:
+                raise GameRepositoryError(f"cannot match {label} archive for {target}; project left intact")
+            return root
+
+        previous = archive("previous", {**entry, "commit": old["commit"], "content_sha256": old["content_sha256"]})
+        fresh = archive("current", entry)
+        _update_download(target, previous, fresh)
+        expected = repository_trust.script_files(fresh, [entry["descriptor"]])
+        if expected != repository_trust.script_files(target, [entry["descriptor"]]):
+            raise GameRepositoryError(f"additional local scripts in {target}; review the downloaded sources")
+        repository_trust.write_marker(
+            target,
+            game=old["game"],
+            repository=entry["repository"],
+            commit=entry["commit"],
+            content_sha256=entry["content_sha256"],
+            url=repository_url(catalog, entry),
+            expected_scripts=expected,
+        )
+    return True
+
+
 def _reverify(game_id: str, catalog: Mapping[str, Any], entry: Mapping[str, Any], target: Path) -> None:
     """Give a repository an older kit downloaded (no verification record) its
     record: download the pinned commit again and, when its content matches
@@ -1142,6 +1230,12 @@ def _reverify(game_id: str, catalog: Mapping[str, Any], entry: Mapping[str, Any]
             reason = f"the scripts in {target} are not those of {entry['repository']} at {entry['commit'][:12]}"
             _record_refusal(target, entry, scripts, reason)
             raise GameRepositoryError(reason)
+        for name, digest in _archive_files(root).items():
+            installed = target / name
+            if not installed.is_file() or _sha256(installed) != digest:
+                raise GameRepositoryError(
+                    f"{installed} differs from the pinned archive; keep your project and restore this source file first"
+                )
         repository_trust.write_marker(
             target,
             game=game_id,
@@ -1195,6 +1289,7 @@ def fetch_repository(game_id: str, games: Path, *, source: str | None = None) ->
     target = games / entry["repository"]
     descriptor = target / entry["descriptor"]
     if descriptor.is_file():
+        _upgrade_download(target, source)
         if (
             source is None
             and not os.environ.get("RETROLARIUM_GAMES_SOURCE")
@@ -1243,7 +1338,9 @@ def fetch_repository(game_id: str, games: Path, *, source: str | None = None) ->
     return descriptor
 
 
-def open_rom(rom: Path, games: Path, *, known: list[Path] = (), source: str | None = None) -> dict[str, object]:
+def open_rom(
+    rom: Path, games: Path, *, known: list[Path] = (), source: str | None = None, locate_only: bool = False
+) -> dict[str, object]:
     """Everything "Open ROM" needs: identify the ROM, find its game's
     repository (one already opened, one downloaded before, or a fresh
     download into `games`) and prepare the revision the ROM is."""
@@ -1253,17 +1350,23 @@ def open_rom(rom: Path, games: Path, *, known: list[Path] = (), source: str | No
     if not matches:
         return {"status": "unknown", "rom": str(rom)}
     match = matches[0]
+
+    def ready(descriptor: GameDescriptor, revision: Revision) -> dict[str, object]:
+        if locate_only:
+            return {"status": "located", "revision": revision.id, "project": str(_project_path(descriptor, revision))}
+        return prepare_revision(descriptor, revision.id, rom=rom)
+
     for path in known:
         if not path.is_file() or not is_descriptor(path):
             continue
         try:
             descriptor = load_descriptor(path)
-        except GameRepositoryError:
+        except (AuthoringError, OSError, UnicodeError, KitError):
             continue
         revision = next((item for item in descriptor.revisions if item.sha256 == digest), None)
         if revision is not None:
             return {
-                **prepare_revision(descriptor, revision.id, rom=rom),
+                **ready(descriptor, revision),
                 "descriptor": str(descriptor.path),
                 "name": match["name"],
                 "downloaded": False,
@@ -1272,7 +1375,10 @@ def open_rom(rom: Path, games: Path, *, known: list[Path] = (), source: str | No
         return {"status": "unsupported", "game": match["game"], "name": match["name"]}
     entry = repository_catalog()["games"][match["game"]]
     downloaded = not (games / entry["repository"] / entry["descriptor"]).is_file()
-    descriptor = load_descriptor(fetch_repository(match["game"], games, source=source))
+    existing = games / entry["repository"] / entry["descriptor"]
+    descriptor = load_descriptor(
+        existing if locate_only and existing.is_file() else fetch_repository(match["game"], games, source=source)
+    )
     revision = next((item for item in descriptor.revisions if item.sha256 == digest), None)
     if revision is None:
         return {
@@ -1282,7 +1388,7 @@ def open_rom(rom: Path, games: Path, *, known: list[Path] = (), source: str | No
             "descriptor": str(descriptor.path),
         }
     return {
-        **prepare_revision(descriptor, revision.id, rom=rom),
+        **ready(descriptor, revision),
         "descriptor": str(descriptor.path),
         "name": match["name"],
         "downloaded": downloaded,

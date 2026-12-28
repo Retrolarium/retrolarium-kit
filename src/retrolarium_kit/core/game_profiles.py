@@ -189,7 +189,7 @@ def parse_game_profile(document: object) -> GameProfile:
 def load_game_profile(path: Path) -> GameProfile:
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise AuthoringError(f"cannot read game profile {path}: {exc}") from exc
     return parse_game_profile(document)
 

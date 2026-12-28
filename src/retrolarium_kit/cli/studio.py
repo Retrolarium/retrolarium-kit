@@ -165,7 +165,7 @@ def command_studio_check(args: argparse.Namespace) -> None:
 def command_studio_open_rom(args: argparse.Namespace) -> None:
     from retrolarium_kit.studio.repository import open_rom
 
-    print_json(open_rom(args.rom, args.games, known=args.known or [], source=args.source))
+    print_json(open_rom(args.rom, args.games, known=args.known or [], source=args.source, locate_only=args.locate_only))
 
 
 def command_studio_identify(args: argparse.Namespace) -> None:
@@ -638,6 +638,9 @@ def add_parsers(commands: argparse._SubParsersAction) -> None:
     studio_open_rom.add_argument("--games", type=Path, required=True, help="where downloaded repositories go")
     studio_open_rom.add_argument("--known", type=Path, action="append", help="a descriptor already on disk")
     studio_open_rom.add_argument("--source", help="archive URL or path template ({organization}, {repository}, {ref})")
+    studio_open_rom.add_argument(
+        "--locate-only", action="store_true", help="return the revision before preparing its workspace"
+    )
     studio_open_rom.set_defaults(handler=command_studio_open_rom)
     studio_identify = studio_commands.add_parser("identify", help="name the game and revision a ROM file is")
     studio_identify.add_argument("rom", type=Path)
