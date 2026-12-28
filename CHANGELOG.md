@@ -2,6 +2,10 @@
 
 ## 0.6.0 — Unreleased
 
+- Protect existing files during game extraction and project upgrades. Refresh
+  read-only tables on prepare and keep Alien Soldier originals intact when a
+  later document conflicts with the new profile.
+
 - Recognize Nuts & Milk Japan in Studio's Open ROM catalog. Prepare the pinned
   ca65 source and edit levels, object slots, CHR, metatiles, palettes, screens,
   motion and audio. `audio render-nuts-milk-wav` previews current scores and

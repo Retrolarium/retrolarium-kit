@@ -293,38 +293,19 @@ def _extraction_stamp(descriptor: GameDescriptor) -> str:
     return f"{__version__} {digest}\n"
 
 
-def _add_new_resources(edited: Path, pristine: Path) -> bool:
-    """Give an edited resource bundle the resources a newer kit added to the
-    pristine one, in the pristine order. Every edited resource stays, those
-    the pristine one no longer has after the rest, and the file is replaced
-    whole: an interrupted write leaves the edits as they were."""
+def _add_new_resources(edited: Path, pristine: Path, original: Path | None = None) -> bool:
+    from retrolarium_kit.studio.create import merge_bundle
+
     try:
         document = json.loads(edited.read_text(encoding="utf-8"))
         fresh = json.loads(pristine.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    if (
-        not isinstance(document, dict)
-        or not isinstance(fresh, dict)
-        or not isinstance(document.get("resources"), list)
-        or not isinstance(fresh.get("resources"), list)
-    ):
+    if not all(isinstance(item, dict) and isinstance(item.get("resources"), list) for item in (document, fresh)):
         return False
-    present = {item.get("id"): item for item in document["resources"] if isinstance(item, dict)}
-    if all(item.get("id") in present for item in fresh["resources"]):
+    if not merge_bundle(document, fresh, original or pristine):
         return False
-    known = {item.get("id") for item in fresh["resources"]}
-    document["resources"] = [present.get(item.get("id"), item) for item in fresh["resources"]] + [
-        item for item in document["resources"] if not isinstance(item, dict) or item.get("id") not in known
-    ]
-    descriptor, temporary_name = tempfile.mkstemp(prefix=".bundle-upgrade-", suffix=".json", dir=edited.parent)
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(json.dumps(document, indent=2, ensure_ascii=False) + "\n")
-        os.replace(temporary, edited)
-    finally:
-        temporary.unlink(missing_ok=True)
+    atomic_write(edited, (json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
     return True
 
 
@@ -687,21 +668,26 @@ def prepare_revision(descriptor: GameDescriptor, revision_id: str, *, rom: Path 
     else:
         stamp_file = original / ".kit-extraction"
         stamp = _extraction_stamp(descriptor)
-        if not stamp_file.is_file() or stamp_file.read_text(encoding="utf-8") != stamp:
-            for document, _resource in _documents(descriptor, revision):
-                (original / document).unlink(missing_ok=True)
-        for document, resource in _documents(descriptor, revision):
-            pristine = original / document
-            if not pristine.is_file():
-                pristine.parent.mkdir(parents=True, exist_ok=True)
-                extract_game(target, pristine, resource=resource)
-            path = hack / document
-            if path.is_file():
-                _add_new_resources(path, pristine)
-                continue
-            path.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write(path, pristine.read_bytes())
-            created.append(f"{HACK_DIRECTORY}/{revision.id}/{document}")
+        refresh = not stamp_file.is_file() or stamp_file.read_text(encoding="utf-8") != stamp
+        original.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=original) as work:
+            for document, resource in _documents(descriptor, revision):
+                pristine = original / document
+                path = hack / document
+                fresh = pristine
+                if refresh or not pristine.is_file():
+                    fresh = Path(work) / document
+                    fresh.parent.mkdir(parents=True, exist_ok=True)
+                    extract_game(target, fresh, resource=resource)
+                if path.is_file():
+                    _add_new_resources(path, fresh, pristine)
+                else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    atomic_write(path, fresh.read_bytes())
+                    created.append(f"{HACK_DIRECTORY}/{revision.id}/{document}")
+                if fresh != pristine:
+                    pristine.parent.mkdir(parents=True, exist_ok=True)
+                    atomic_write(pristine, fresh.read_bytes())
         stamp_file.parent.mkdir(parents=True, exist_ok=True)
         stamp_file.write_text(stamp, encoding="utf-8", newline="\n")
     project = _project_path(descriptor, revision)

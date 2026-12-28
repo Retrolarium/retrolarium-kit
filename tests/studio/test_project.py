@@ -217,6 +217,30 @@ class StudioProjectTests(unittest.TestCase):
             with self.assertRaisesRegex(StudioProjectError, r"must use the \.rlj"):
                 load_studio_project(retired)
 
+    def test_merge_follows_profile_and_preserves_edits(self) -> None:
+        from retrolarium_kit.studio.create import merge_bundle
+
+        with tempfile.TemporaryDirectory() as temporary:
+            original = Path(temporary) / "bundle.json"
+            original.write_text('{"resources":[{"id":"old","value":2}]}', encoding="utf-8")
+            table = {"id": "read", "codec": "nes.byte-tables.v1", "offset": 42}
+            fresh = {"resources": [table, {"id": "edit", "value": 1}]}
+            mine = {"resources": [{"id": "old", "value": 3}, {"id": "edit", "value": 6}, {**table, "offset": 1}]}
+            with self.assertRaisesRegex(StudioProjectError, "cannot remove"):
+                merge_bundle(mine, fresh, original)
+            mine["resources"][0]["value"] = 2
+            merge_bundle(mine, fresh, original)
+            self.assertEqual(mine["resources"], [table, {"id": "edit", "value": 6}])
+
+    def test_migration_keeps_neighboring_projects(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project = write_project(Path(temporary), LEVELS_TAB)
+            other = project.with_name("neighbor.rlj")
+            other.write_bytes(b"other project")
+            with self.assertRaisesRegex(StudioProjectError, "already exists"):
+                migrate_studio_project(project, output=other)
+            self.assertEqual(other.read_bytes(), b"other project")
+
     def test_migration_preserves_comments_and_line_endings(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             project = write_project(Path(temporary), LEVELS_TAB)

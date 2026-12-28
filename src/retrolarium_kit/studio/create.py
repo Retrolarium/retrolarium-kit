@@ -181,34 +181,11 @@ def _record_shape(resource: dict[str, Any]) -> tuple[object, int]:
     return names, len(records) if isinstance(records, list) else -1
 
 
-def _add_bundle_resources(path: Path, *, profile: str, codec: str) -> list[str]:
-    """Give a project's resource bundle the resources newer kits add to its
-    profile, decoded from the project's own source, the newer kit's tables
-    read from the game and its descriptions of record tables' fields; edited
-    values stay."""
-
-    from retrolarium_kit.games.catalog import extract_game
-
-    project_file = path.resolve()
-    inspection = load_studio_project(project_file)
-    if inspection["project"]["profile"] != profile:
-        raise StudioProjectError(f"this upgrade requires a {profile} project")
-    tab = next((item for item in inspection["workspace"]["tabs"] if item.get("codec") == codec), None)
-    if tab is None:
-        raise StudioProjectError(f"the project has no {codec} tab")
-    document_path = Path(tab["document_path"])
-    document = json.loads(document_path.read_text(encoding="utf-8"))
-    present = {item.get("id") for item in document.get("resources", [])}
-    descriptor, temporary_name = tempfile.mkstemp(prefix=".bundle-upgrade-", suffix=".json", dir=document_path.parent)
-    os.close(descriptor)
-    temporary = Path(temporary_name)
-    try:
-        # By name: a revision with a demo (All Night Nippon, Super Mario
-        # Bros. 2) extracts the demo by default.
-        extract_game(_project_source(inspection), temporary, resource="resource-bundle")
-        fresh = json.loads(temporary.read_text(encoding="utf-8"))
-    finally:
-        temporary.unlink(missing_ok=True)
+def merge_bundle(document: dict, fresh: dict, original: Path) -> list[str]:
+    """Merge a profile in its current order, never discarding an edit."""
+    present = {item["id"] for item in document["resources"]}
+    if len(present) != len(document["resources"]):
+        raise StudioProjectError("duplicate resources in edited bundle")
     by_id = {item.get("id"): item for item in document["resources"]}
     # Tables read from the game (nes.byte-tables.v1) are never edited: a
     # newer kit's set replaces the project's.
@@ -232,17 +209,56 @@ def _add_bundle_resources(path: Path, *, profile: str, codec: str) -> list[str]:
             by_id[item["id"]] = {**mine, "fields": item["fields"], "record_labels": item["record_labels"]}
             described.append(item["id"])
     added = [item["id"] for item in fresh["resources"] if item["id"] not in present] + refreshed + described
-    if not added:
-        return []
     for item in fresh["resources"]:
         if item["id"] in refreshed:
             by_id[item["id"]] = item
-    # Resources the newer kit no longer has stay, after the rest: they hold
-    # the user's edits.
-    known = {item["id"] for item in fresh["resources"]}
-    document["resources"] = [by_id.get(item["id"], item) for item in fresh["resources"]] + [
-        item for item in document["resources"] if item.get("id") not in known
-    ]
+    removed = present - {item["id"] for item in fresh["resources"]}
+    if removed:
+        old = {}
+        if original.is_file():
+            old = {item["id"]: item for item in json.loads(original.read_text(encoding="utf-8"))["resources"]}
+        for name in sorted(removed):
+            if old.get(name) != by_id[name]:
+                raise StudioProjectError(f"cannot remove resource {name}: edited or missing original")
+            added.append(name)
+    ordered = [by_id.get(item["id"], item) for item in fresh["resources"]]
+    if ordered != document["resources"] and not added:
+        added = [item["id"] for item in ordered]
+    document["resources"] = ordered
+    return added
+
+
+def _add_bundle_resources(path: Path, *, profile: str, codec: str) -> list[str]:
+    """Give a project's resource bundle the resources newer kits add to its
+    profile, decoded from the project's own source, the newer kit's tables
+    read from the game and its descriptions of record tables' fields; edited
+    values stay."""
+
+    from retrolarium_kit.games.catalog import extract_game
+
+    project_file = path.resolve()
+    inspection = load_studio_project(project_file)
+    if inspection["project"]["profile"] != profile:
+        raise StudioProjectError(f"this upgrade requires a {profile} project")
+    tab = next((item for item in inspection["workspace"]["tabs"] if item.get("codec") == codec), None)
+    if tab is None:
+        raise StudioProjectError(f"the project has no {codec} tab")
+    document_path = Path(tab["document_path"])
+    document = json.loads(document_path.read_text(encoding="utf-8"))
+    descriptor, temporary_name = tempfile.mkstemp(prefix=".bundle-upgrade-", suffix=".json", dir=document_path.parent)
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        # By name: a revision with a demo (All Night Nippon, Super Mario
+        # Bros. 2) extracts the demo by default.
+        extract_game(_project_source(inspection), temporary, resource="resource-bundle")
+        fresh = json.loads(temporary.read_text(encoding="utf-8"))
+    finally:
+        temporary.unlink(missing_ok=True)
+    original = project_file.parent / "original" / document_path.name
+    added = merge_bundle(document, fresh, original)
+    if not added:
+        return []
     payload = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
     descriptor, temporary_name = tempfile.mkstemp(prefix=".bundle-upgrade-", suffix=".json", dir=document_path.parent)
     temporary = Path(temporary_name)
@@ -427,6 +443,8 @@ def upgrade_flicky_studio_project(
 
     source_path = path.resolve()
     destination = (output or source_path).resolve()
+    if destination != source_path and destination.exists():
+        raise StudioProjectError(f"{destination} already exists; choose a new project file")
     if (
         source_path.suffix.lower() != PROJECT_SUFFIX
         or destination.suffix.lower() != PROJECT_SUFFIX

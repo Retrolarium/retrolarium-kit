@@ -90,7 +90,16 @@ def import_source(source_root: Path, rom: Path, project_root: Path, revision: st
     return documents()
 
 
-def _follow_payloads(mine: dict, exported: dict, original: Path) -> dict | None:
+def _stage_original(path: Path, document: dict, pending: dict[Path, dict] | None) -> None:
+    if pending is None:
+        atomic_write(path, (json.dumps(document, ensure_ascii=False) + "\n").encode("utf-8"))
+    else:
+        pending[path] = document
+
+
+def _follow_payloads(
+    mine: dict, exported: dict, original: Path, pending: dict[Path, dict] | None = None
+) -> dict | None:
     """`mine` with the payload labels of `exported`, or None when they are
     the same already. The original copy of the document follows too, so an
     unedited payload still reads as unedited."""
@@ -108,7 +117,7 @@ def _follow_payloads(mine: dict, exported: dict, original: Path) -> dict | None:
     fresh = {item["label"]: item for item in exported["payloads"]}
     if original.is_file():
         before["payloads"] = [old.get(label, fresh[label]) for label in labels]
-        atomic_write(original, (json.dumps(before, ensure_ascii=False) + "\n").encode("utf-8"))
+        _stage_original(original, before, pending)
     return {**mine, "payloads": [ours.get(label, fresh[label]) for label in labels]}
 
 
@@ -118,6 +127,7 @@ def _follow_derived(
     keys: tuple[str, ...],
     original: Path,
     follow: Callable[[dict, dict], dict] | None = None,
+    pending: dict[Path, dict] | None = None,
 ) -> dict | None:
     """`mine` with the keys the source derives as `exported` has them, and
     what the document's own `follow` takes from it (the bosses' poses of a
@@ -129,9 +139,11 @@ def _follow_derived(
         return follow(document, exported) if follow else document
 
     if original.is_file():
-        before = json.loads(original.read_text(encoding="utf-8"))
+        before = (
+            pending[original] if pending and original in pending else json.loads(original.read_text(encoding="utf-8"))
+        )
         if (after := followed(before)) != before:
-            atomic_write(original, (json.dumps(after, ensure_ascii=False) + "\n").encode("utf-8"))
+            _stage_original(original, after, pending)
     after = followed(mine)
     return None if after == mine else after
 
@@ -178,6 +190,7 @@ def refresh_source(source_root: Path, project_root: Path, original: Path) -> lis
             for relative, document in exported.items()
             if relative in derived or f"{CONTENT}/{relative}" in missing
         }
+        pending: dict[Path, dict] = {}
         # An edited document whose payloads this kit reads differently (a
         # staging buffer that is not a map, art a loader sends to VRAM)
         # follows the source: payloads it no longer has go when unedited,
@@ -188,7 +201,7 @@ def refresh_source(source_root: Path, project_root: Path, original: Path) -> lis
             if relative in refreshed or not path.is_file() or "payloads" not in exported[relative]:
                 continue
             mine = json.loads(path.read_text(encoding="utf-8"))
-            kept = _follow_payloads(mine, exported[relative], original / CONTENT / relative)
+            kept = _follow_payloads(mine, exported[relative], original / CONTENT / relative, pending)
             if kept is not None:
                 refreshed[relative] = kept
         # So are the derived parts of edited documents, in the original copy
@@ -206,10 +219,14 @@ def refresh_source(source_root: Path, project_root: Path, original: Path) -> lis
                 keys,
                 original / CONTENT / module.DOCUMENT,
                 getattr(module, "follow_source", None),
+                pending,
             )
             if kept is not None:
                 refreshed[module.DOCUMENT] = kept
+        # No baseline moves until every document has passed reconciliation.
         workspace.write(refreshed, snapshot / CONTENT)
+        for baseline, updated in pending.items():
+            _stage_original(baseline, updated, None)
         if source_snapshot.current(snapshot, source_root, FOLDERS):
             return None
         return source_snapshot.refresh(snapshot, original, documents(), remake, check)

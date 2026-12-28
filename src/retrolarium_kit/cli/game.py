@@ -24,7 +24,15 @@ def command_game_inspect(args: argparse.Namespace) -> None:
 
 
 def command_game_extract(args: argparse.Namespace) -> None:
+    from retrolarium_kit.core.authoring import AuthoringError
     from retrolarium_kit.games.catalog import extract_game
+
+    if args.output.resolve() == args.rom.resolve() or (
+        args.output.exists() and args.rom.exists() and args.output.samefile(args.rom)
+    ):
+        raise AuthoringError("game extract must not overwrite the source image")
+    if args.output.exists() and not args.force:
+        raise AuthoringError(f"{args.output} exists; --force replaces it")
 
     print_json(
         extract_game(
@@ -218,6 +226,7 @@ def add_parsers(commands: argparse._SubParsersAction) -> None:
     game_extract = game_commands.add_parser("extract", help="extract editable resources to a versioned JSON document")
     game_extract.add_argument("rom", type=Path)
     game_extract.add_argument("--output", type=Path, required=True)
+    game_extract.add_argument("--force", action="store_true", help="replace an existing document")
     game_extract.add_argument("--profile", type=Path)
     game_extract.add_argument(
         "--resource",

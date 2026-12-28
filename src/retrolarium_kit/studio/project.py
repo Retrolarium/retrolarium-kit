@@ -390,6 +390,8 @@ def migrate_studio_project(
 
     source_path = path.resolve()
     destination = (output or source_path).resolve()
+    if destination != source_path and destination.exists():
+        raise StudioProjectError(f"{destination} already exists; choose a new project file")
     if source_path.suffix.lower() != PROJECT_SUFFIX or destination.suffix.lower() != PROJECT_SUFFIX:
         raise StudioProjectError(f"Studio migrations require the {PROJECT_SUFFIX} extension")
     if destination.parent != source_path.parent:
