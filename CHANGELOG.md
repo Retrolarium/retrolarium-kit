@@ -2,6 +2,14 @@
 
 ## 0.6.0 — Unreleased
 
+- Recognize Nuts & Milk Japan in Studio's Open ROM catalog. Prepare the pinned
+  ca65 source and edit levels, object slots, CHR, metatiles, palettes, screens,
+  motion and audio. `audio render-nuts-milk-wav` previews current scores and
+  noise effects. MAME stage Playtest uses a separate launch image.
+
+- Reuse unchanged Alien Soldier exports and parsed Mega Drive routines when
+  reopening projects. Rebuild changed content from source.
+
 - Link Linux x86_64 assemblers dynamically against glibc and check that they
   require no version newer than 2.17. Restrict direct dependencies to libc and
   optional libm. Run reference builds on Ubuntu 22.04 and Debian 12 in CI.
@@ -16,14 +24,8 @@
 
 - Stage each of the four planned release hosts separately, including Studio's
   embedded Kit. Exclude other hosts' payloads and corresponding sources; verify
-  the staged inventory. Keep Windows LLVM CRT and Linux static-runtime public
-  redistribution gates explicit.
-
-- Experimental: add local Nuts & Milk Japan maintained-source builds and typed
-  editors for levels, object slots, CHR, metatiles, palettes, screens, motion
-  and audio. `audio render-nuts-milk-wav` synthesizes current scores and noise
-  effects; MAME stage Playtest uses a separate launch image. Catalog publication
-  and permanent GUI baseline qualification remain separate gates.
+  the staged inventory. Verify the Linux assembler ABI separately from the
+  Studio package requirements.
 
 - Recover interrupted source snapshot swaps without replacing saved edits,
   retain earlier backups and detect source-file deletions. Check fresh linker
@@ -55,9 +57,8 @@
 - Harden resource writes, build/cache handling and movie playback. Run shared
   portable Python tests and document installation and recognized ROM hashes.
 
-- The private RC targets Windows x64, Windows x86 XP/Win7, Linux x64 and macOS
-  x64. Public Linux static-runtime and Windows LLVM CRT redistribution reviews
-  remain pending; no new public binary release is declared here.
+- Keep public distribution pending separate reviews of both Windows runtime
+  profiles and acceptance of all four target packages.
 
 ## 0.5.0
 

@@ -29,6 +29,7 @@ generic ROM project in Studio; automatic source setup requires a catalog match.
 | flicky           | Flicky (USA, Europe)                            | `4df1a91e08376ae773a6eb8e5abe310f94ca39d8f81583b91a9477fedcb68c11` |
 | alien-soldier    | Alien Soldier (Japan)                           | `5613637d267cf8d0bf3ff1e396d7929526cd5221cb8af06349528c8bedced1a0` |
 | alien-soldier    | Alien Soldier (Europe)                          | `afd4642f78ee1ae3004d630b1228e54a6e51e5dc7a991e1c192d91a41f366f71` |
+| nuts-milk        | Nuts & Milk (Japan)                             | `e70b0059f7e3fea7ebaebf2bc4b80468ddad0b04e344e8e5359a3fa55f48dd28` |
 
 The catalog records recognized revision names, rather than promising a
 particular ROM filename. Renaming a file does not change its recognition hash.

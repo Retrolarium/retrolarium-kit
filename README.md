@@ -11,9 +11,11 @@ Disassembling a ROM is the job of
 (`rldisasm`); the kit builds, verifies and launches the projects it produces
 (`rltool project ...`). Both build on `retrolarium-core`.
 
-[Nuts & Milk Japan](docs/nuts_milk.md) supports Open ROM, source builds, music
-preview and MAME stage Playtest. Kit identifies the Japan revision by SHA-256
-and prepares its pinned game source.
+Studio's **Open ROM** catalog covers
+[eight games and 19 revisions](#games-and-source-snapshots). The latest
+addition, [Nuts & Milk Japan](docs/nuts_milk.md), uses a pinned ca65 source
+tree, editable resource documents, synthesized music previews and MAME stage
+Playtest.
 
 ## Installation and quick start
 
@@ -35,15 +37,12 @@ rltool --version
 Core's native `rlcore` is also needed for Mega Drive compression; build it with
 Core's CMake instructions and set `RETROLARIUM_CORE` to that executable. An
 ordinary `pip install .` pins the Core source by a Git commit in
-`pyproject.toml`; it does not resolve an unqualified Core name from PyPI.
-Assembler hosts include Windows x64, Windows x86 (XP/Win7), Linux x64 and macOS
-x64; all four remain planned release targets. Runtime qualification and binary
-redistribution approval are required separately for each package. The Windows
-x86 CRT and Linux static-runtime reviews remain pending; see
-[toolchains.md](docs/toolchains.md). Assembler payloads are not tracked. Build
-and verify them before making a wheel, as described in
-[toolchains.md](docs/toolchains.md). An editable install alone does not
-manufacture those payloads.
+`pyproject.toml`; it does not resolve an unqualified Core name from PyPI. The
+four planned package targets are Windows x86 and x64, Linux x64 and macOS x64.
+Each package includes the assemblers for its own host. A source checkout needs a
+separate payload build before packaging. See
+[toolchain preparation and release requirements](docs/toolchains.md) for the
+Linux assembler ABI and pending runtime reviews for both Windows architectures.
 
 ## Layout
 
@@ -176,11 +175,16 @@ must be the running kit's unless the manifest is still in `development`.
 | Flicky                          | USA/Europe                                                                            | Source snapshot      |
 | Alien Soldier                   | Japan, Europe                                                                         | Source snapshot      |
 
-ROM-backed projects keep documents in `hack/<revision>/`. Source-built games
-keep documents inside `.retrolarium/<revision>/`, together with a source
-snapshot and its original documents. Flicky uses `flicky-source` and the
-`flicky-content` project mode. Alien Soldier uses `alien-soldier-source` and the
-`source` mode. Both rebuild the edited source with the kit's assembler.
+ROM-backed projects keep editable documents in `hack/<revision>/`. Source-built
+games keep them in a snapshot under `.retrolarium/<revision>/`. Back up the
+entire game directory, including hidden files, before moving a project.
+
+- [Nuts & Milk](docs/nuts_milk.md) keeps documents under
+  `jp/nuts-milk-source/content/` relative to `.retrolarium/`. Kit assembles the
+  source with ca65 and ld65, then writes the edited resources into a separate
+  image.
+- Flicky uses `flicky-source` and the `flicky-content` project mode.
+- Alien Soldier uses `alien-soldier-source` and the `source` mode.
 
 For a local Alien Soldier checkout, prepare each version independently:
 
@@ -339,11 +343,11 @@ it.
 
 ## Bundled compiler suites
 
-The kit carries the assemblers the game repositories build with: cc65's `ca65`
-and `ld65` for the NES, the AS macro assembler and `p2bin` for the Mega Drive,
-for Windows x86-64, Linux x86-64 and macOS x86-64. Linux and macOS payloads are
-development builds. Nothing is downloaded at first use: the commands copy
-hash-verified files into a writable cache.
+Kit packages cc65's `ca65` and `ld65` for NES games and the AS macro assembler
+and `p2bin` for Mega Drive games. Windows x86, Windows x64, Linux x64 and macOS
+x64 have separate payloads. At first use Kit checks the selected files against
+their recorded hashes and copies them into a writable cache without a network
+download.
 
 The assemblers are built here, not taken from elsewhere:
 `tools/build_toolchains.ps1` builds them in Docker (`tools/toolchains/`) from
