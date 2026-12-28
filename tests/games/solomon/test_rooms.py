@@ -128,6 +128,18 @@ class SolomonRoomsTest(unittest.TestCase):
         with self.assertRaisesRegex(SolomonError, "arena capacity"):
             build_rooms(image, parse_room_document(document, profile, revision), profile, revision)
 
+    def test_launch_accepts_an_expanded_pal_image(self) -> None:
+        from tempfile import TemporaryDirectory
+        from retrolarium_kit.games import catalog
+
+        source, profile, revision = fixture()
+        revision = replace(revision, revision_id="europe")
+        with TemporaryDirectory() as folder:
+            artifact = Path(folder) / "expanded.nes"
+            artifact.write_bytes(source[:4] + bytes((4, 4, 0x20, 0x40)) + source[8:] + bytes(0x8000))
+            catalog._validate_built_image(artifact, profile, revision)
+            self.assertEqual(catalog.revision_machine(profile.game_id, revision.revision_id), "nespal")
+
     def test_direct_adapter_finishes_expansion(self) -> None:
         from unittest.mock import patch
         from retrolarium_kit.games import catalog

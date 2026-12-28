@@ -214,7 +214,10 @@ def write_rlmovie(movie: Movie, path: Path) -> None:
 
 
 def read_rlmovie(path: Path) -> Movie:
-    lines = path.read_text(encoding="utf-8").splitlines()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except UnicodeError as exc:
+        raise MovieError(f"{path}: expected a UTF-8 Retrolarium movie") from exc
     if not lines or lines[0] != "# retrolarium movie 1":
         raise MovieError(f"{path}: not a Retrolarium movie")
     header: dict[str, str] = {}
@@ -378,15 +381,18 @@ def run_in_mame(
         from retrolarium_kit.core.project import configure_mame_paths
 
         working_directory = configure_mame_paths(mame, command)
-        result = subprocess.run(
-            command,
-            cwd=working_directory,
-            env=environment,
-            capture_output=True,
-            text=True,
-            errors="replace",
-            timeout=None if watch else timeout,
-        )
+        try:
+            result = subprocess.run(
+                command,
+                cwd=working_directory,
+                env=environment,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=None if watch else timeout,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise MovieError(f"MAME did not finish within {timeout} seconds") from exc
         error = Path(str(output) + ".error")
         if error.is_file():
             raise MovieError(f"the MAME movie script failed: {error.read_text(encoding='utf-8').strip()}")

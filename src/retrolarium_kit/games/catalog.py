@@ -32,7 +32,7 @@ from retrolarium_kit.platform.nes.resources import (
     inspection_details as nes_resource_details,
     parse_resource_document,
 )
-from retrolarium_kit.core.project import launch_image_plan, launch_image_smoke, vs_machine
+from retrolarium_kit.core.project import launch_image_plan, launch_image_smoke, revision_machine
 from retrolarium_kit.games.solomon.rooms import (
     BLOCK_CODEC as SOLOMON_BLOCK_CODEC,
     DOCUMENT_SCHEMA as SOLOMON_ROOM_DOCUMENT_SCHEMA,
@@ -940,6 +940,16 @@ def _validate_built_image(artifact: Path, profile: GameProfile, revision: Revisi
         raise AuthoringError(f"no direct authoring launch validator for {profile.platform}")
     data = artifact.read_bytes()
     image = revision_image(data, revision)
+    if (
+        profile.game_id == "solomons-key"
+        and revision.revision_id in {"usa", "europe"}
+        and revision.container == "ines"
+        and revision.mapper == 3
+        and len(data) == revision.size + 0x8000
+        and image.mapper == 66
+        and data[4:6] == bytes((4, 4))
+    ):
+        return
     if len(data) != revision.size or (image is not None and image.mapper != revision.mapper):
         raise AuthoringError("edited image container, size or mapper differs from its base revision")
 
@@ -959,7 +969,7 @@ def game_launch_plan(
         artifact,
         platform=profile.platform,
         mame=mame,
-        machine=machine or vs_machine(profile.game_id, revision.revision_id),
+        machine=machine or revision_machine(profile.game_id, revision.revision_id),
         attach_window=attach_window,
     )
     plan["game"] = profile.game_id
@@ -986,7 +996,7 @@ def launch_game_smoke(
         platform=profile.platform,
         mame=mame,
         output=output,
-        machine=machine or vs_machine(profile.game_id, revision.revision_id),
+        machine=machine or revision_machine(profile.game_id, revision.revision_id),
         seconds=seconds,
         timeout=timeout,
     )

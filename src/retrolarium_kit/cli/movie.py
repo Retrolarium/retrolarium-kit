@@ -134,8 +134,7 @@ def command_plan(args: argparse.Namespace) -> None:
     import hashlib
 
     from retrolarium_kit.core import movies
-    from retrolarium_kit.core.project import launch_image_plan, vs_machine
-    from retrolarium_kit.studio.playtest import PAL_REVISIONS
+    from retrolarium_kit.core.project import launch_image_plan, revision_machine
     from retrolarium_kit.studio.repository import load_descriptor
 
     machine = args.machine
@@ -146,9 +145,7 @@ def command_plan(args: argparse.Namespace) -> None:
         rom = descriptor.root / revision.rom
         platform = descriptor.platform
         if machine is None:
-            machine = (
-                "nespal" if (descriptor.id, revision.id) in PAL_REVISIONS else vs_machine(descriptor.id, revision.id)
-            )
+            machine = revision_machine(descriptor.id, revision.id)
         folder = descriptor.root / "movies"
     else:
         rom = args.rom

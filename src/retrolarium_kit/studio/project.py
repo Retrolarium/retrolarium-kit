@@ -422,9 +422,9 @@ def migrate_studio_project(
             version = 1
         else:
             raise StudioProjectError(f"no Studio migration is registered for version {version}")
+    inspection = _inspect_project(destination, tomllib.loads(migrated))
     if destination != source_path or migrated != payload:
         _atomic_write(destination, migrated)
-    inspection = load_studio_project(destination)
     return {
         "schema": "retrolarium.project-migration",
         "schema_version": 1,
@@ -497,8 +497,11 @@ def load_studio_project(path: Path) -> dict[str, Any]:
     """Validate and return the stable normalized projection consumed by the GUI."""
 
     project_file = path.resolve()
+    return _inspect_project(project_file, _read_toml(project_file))
+
+
+def _inspect_project(project_file: Path, source: Mapping[str, Any]) -> dict[str, Any]:
     root = project_file.parent
-    source = _read_toml(project_file)
     _check_keys(
         source,
         "project",

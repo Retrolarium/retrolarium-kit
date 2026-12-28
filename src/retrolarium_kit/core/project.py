@@ -53,6 +53,12 @@ def vs_machine(game: str, revision: str) -> str | None:
     return next((name for name, board in VS_MACHINES.items() if board["revision"] == (game, revision)), None)
 
 
+def revision_machine(game: str, revision: str) -> str | None:
+    if (game, revision) in {("smb1", "pal"), ("solomons-key", "europe")}:
+        return "nespal"
+    return vs_machine(game, revision)
+
+
 # The RGB PPUs' palette ROMs: 64 colours of three 3-bit DAC levels (red,
 # green, blue), as the NESdev wiki's "PPU palettes" page tabulates them; MAME
 # loads each as a 192-byte file, one level per byte. The kit builds the file

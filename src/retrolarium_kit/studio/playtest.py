@@ -25,7 +25,7 @@ from retrolarium_kit.core.project import (
     launch_image_plan,
     launch_image_smoke,
     sha256_file,
-    vs_machine,
+    revision_machine,
 )
 from retrolarium_kit.studio.source_games import source_game
 from retrolarium_kit.studio.project import (
@@ -37,8 +37,6 @@ from retrolarium_kit.studio.project import (
     verify_studio_project,
 )
 
-# Revisions made for 50 Hz consoles run on MAME's PAL machine.
-PAL_REVISIONS = frozenset({("smb1", "pal"), ("solomons-key", "europe")})
 # SMB cartridge revisions whose program runs the point playtest script:
 # Japan/USA, its PlayChoice-10 copy (the same program) and Europe (the same
 # RAM and hooks).
@@ -110,9 +108,7 @@ def _revision_machine(inspection: Mapping[str, Any]) -> str | None:
     profile, revision = _source_revision(inspection)
     if profile is None:
         return None
-    if (profile.game_id, revision.revision_id) in PAL_REVISIONS:
-        return "nespal"
-    return vs_machine(profile.game_id, revision.revision_id)
+    return revision_machine(profile.game_id, revision.revision_id)
 
 
 def studio_launch_plan(

@@ -381,6 +381,8 @@ def command_studio_alien_soldier_sample_preview(args: argparse.Namespace) -> Non
 def command_studio_doraemon_world2_view(args: argparse.Namespace) -> None:
     from retrolarium_kit.games.doraemon.world2.routes import route_view
 
+    if args.output.exists() and args.output.samefile(args.document):
+        raise KitError("the World 2 view needs an output separate from the source document")
     try:
         document = json.loads(args.document.read_text(encoding="utf-8"))
         resources = {

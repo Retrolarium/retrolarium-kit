@@ -172,7 +172,10 @@ def load_descriptor(path: Path) -> GameDescriptor:
     profile_id = _string(game.get("profile"), "game.profile")
     built_from_source = source_game(profile_id)
     if built_from_source is not None:
-        shas = built_from_source.revisions(path.parent)
+        try:
+            shas = built_from_source.revisions(path.parent)
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise GameRepositoryError(f"cannot load revisions for {path.name}: {exc}") from exc
     else:
         profile = _profile_by_id(path.parent, profile_id)
         shas = {revision.revision_id: revision.sha256 for revision in profile.revisions}
@@ -1182,6 +1185,7 @@ def _upgrade_download(target: Path, source: str | None = None) -> bool:
 
         previous = archive("previous", {**entry, "commit": old["commit"], "content_sha256": old["content_sha256"]})
         fresh = archive("current", entry)
+        repository_trust.clear_bytecode_caches(target)
         _update_download(target, previous, fresh)
         expected = repository_trust.script_files(fresh, [entry["descriptor"]])
         if expected != repository_trust.script_files(target, [entry["descriptor"]]):
