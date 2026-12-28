@@ -63,3 +63,19 @@
 
 Tagged baseline:
 [v0.5.0](https://github.com/Retrolarium/retrolarium-kit/tree/v0.5.0).
+
+## Early development milestones
+
+These versions tracked internal development before the first public tag,
+`v0.5.0`. The public Git history combines the NES resource work from `0.4.0` and
+the Studio project work from `0.5.0` in
+[one commit](https://github.com/Retrolarium/retrolarium-kit/commit/dcd6f84e4f11660d8e39d58601b9ab532e25592e).
+
+- **0.4.0 (2026-09-11)** — Added typed NES resource bundles for editing CHR
+  tiles, palettes and nametables.
+- **0.3.0 (2026-09-11)** — Introduced game profiles and the first game codec for
+  editing Castle Excellent rooms and objects within the game's limits.
+- **0.2.0 (2026-09-11)** — Bundled build tools for NES, SNES and Mega Drive and
+  verified their checksums before use.
+- **0.1.0 (2026-09-10)** — Introduced `rltool` to disassemble NES NROM images
+  into ca65 projects and verify byte-for-byte rebuilds.
