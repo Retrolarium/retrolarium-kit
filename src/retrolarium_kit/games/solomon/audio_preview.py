@@ -17,6 +17,7 @@ import struct
 import wave
 from typing import Any
 
+from retrolarium_kit.core.file_io import atomic_write, check_audio_output
 from retrolarium_kit.core.authoring import AuthoringError
 
 
@@ -472,9 +473,8 @@ def render_solomon_wav(
         target.writeframes(payload)
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = output.with_name(output.name + ".tmp")
-    temporary.write_bytes(container.getvalue())
-    temporary.replace(output)
+    check_audio_output(output, document_path)
+    atomic_write(output, container.getvalue())
     return {
         "schema": "retrolarium.solomon-audio-preview",
         "schema_version": 1,

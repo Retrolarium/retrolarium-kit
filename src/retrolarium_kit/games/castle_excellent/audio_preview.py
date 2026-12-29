@@ -20,6 +20,7 @@ import struct
 from typing import Any, Mapping
 import wave
 
+from retrolarium_kit.core.file_io import atomic_write, check_audio_output
 from retrolarium_kit.core.authoring import AuthoringError
 from retrolarium_kit.games.castle_excellent.mml import CODEC
 
@@ -313,7 +314,8 @@ def render_castle_excellent_wav(
         raise CastleExcellentAudioError("seconds must be within 0-600")
     payload = render_wav(music, track, seconds=seconds, muted=frozenset(muted))
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(payload)
+    check_audio_output(output, document)
+    atomic_write(output, payload)
     return {
         "schema": "retrolarium.castle-excellent-wav",
         "output": str(output),

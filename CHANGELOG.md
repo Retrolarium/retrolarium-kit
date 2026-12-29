@@ -2,6 +2,12 @@
 
 ## 0.6.0 — Unreleased
 
+- Protect audio inputs during export and import, report malformed audio
+  documents, retain Pac-Man note extensions and reject asynchronous MIDI tracks.
+
+- Select game profiles from command inputs and keep reports and builds from
+  replacing the discovered profile.
+
 - Reject inconsistent shared bytes in Z80 programs with overlapping ROM spans.
 
 - Preserve local images and unrelated assets during import and repair. Recover

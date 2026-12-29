@@ -68,10 +68,10 @@ def _expected_errors() -> tuple[type[BaseException], ...]:
 
 
 def _places(args: argparse.Namespace) -> list[Path]:
-    """The files and folders a command was given, and the current folder."""
-    places = [Path.cwd()]
+    """Only command inputs can select a repository profile."""
+    places: list[Path] = []
     for key, value in vars(args).items():
-        if key == "known":
+        if key in {"known", "output", "report", "wav", "trace", "out", "destination"}:
             continue  # optional repositories are loaded individually in open_rom
         items = value if isinstance(value, (list, tuple)) else [value]
         places.extend(item for item in items if isinstance(item, Path))
@@ -97,7 +97,8 @@ def main(argv: list[str] | None = None) -> int:
         # repository keeps, as the commands that open the repository do.
         from retrolarium_kit.core.game_profiles import discover_profiles
 
-        discover_profiles(*_places(args))
+        if not discover_profiles(*_places(args)):
+            discover_profiles(Path.cwd())
         args.handler(args)
     except Exception as exc:
         document = _consent_needed(exc)

@@ -23,6 +23,7 @@ from retrolarium_kit.games.pacman.sound import (
     sound_byte_to_midi,
     sound_summary,
 )
+from retrolarium_kit.core.file_io import check_audio_output
 from retrolarium_kit.core.midi import MidiNote, encode_midi, encode_midi_channels
 from retrolarium_kit.games.smb.apu import (
     CODEC as SMB_APU_CODEC,
@@ -179,9 +180,17 @@ def export_document_midi(
                     max(start + 1, end),
                 )
             )
+        elif command.get("kind") == "duration" and notes:
+            if type(duration) is not int or duration <= 0:
+                raise AuthoringError("Pac-Man extension duration is invalid")
+            last = notes[-1]
+            notes[-1] = MidiNote(
+                last.note, last.start_tick, max(last.end_tick, _midi_tick(frame + duration, PACMAN_NTSC_FRAME_RATE))
+            )
         if isinstance(duration, int) and duration > 0:
             frame += duration
     payload = encode_midi(tuple(notes), division=MIDI_DIVISION, tempo=MIDI_TEMPO)
+    check_audio_output(output_path, document_path, profile_path)
     _atomic_write(output_path, payload)
     return {
         "schema": "retrolarium.midi-export",
@@ -219,6 +228,7 @@ def import_midi_into_document(
         channel=channel,
         profile_path=profile_path,
     )
+    check_audio_output(output_path, midi_path, profile_path)
     _atomic_write(
         output_path,
         (json.dumps(edited, indent=2, sort_keys=True) + "\n").encode("utf-8"),
@@ -333,6 +343,7 @@ def render_document_wav(
         periods=note_periods(tables["tables"]["note_period_base_pairs"]),
         also=tuple(slot_stream(number) for number in mix_slots),
     )
+    check_audio_output(output_path, document_path, profile_path)
     _atomic_write(output_path, payload)
     return {
         "schema": "retrolarium.audio-preview",
@@ -391,6 +402,7 @@ def render_smb_document_wav(
         muted_channels=muted_channels,
         length_table_adder=length_table_adder,
     )
+    check_audio_output(output_path, document_path, profile_path)
     _atomic_write(output_path, payload)
     return {
         "schema": "retrolarium.audio-preview",
@@ -470,6 +482,7 @@ def render_nuts_milk_document_wav(
         # Validate current unsaved document data through the same codec contract
         # used by build before rendering it.
         _codec(spec.codec).parse(resource, spec)
+    check_audio_output(output_path, document_path, profile_path, native_preview_path)
     return render_nuts_milk_track_wav(
         resource, track, output_path, native_preview=load_native_preview(native_preview_path), sample_rate=sample_rate
     )
@@ -587,6 +600,7 @@ def export_smb_document_midi(
         selector=selector,
         length_table_adder=length_table_adder,
     )
+    check_audio_output(output_path, document_path, profile_path)
     _atomic_write(output_path, payload)
     return {
         "schema": "retrolarium.midi-export",
@@ -714,6 +728,7 @@ def import_smb_midi_into_document(
         max_duration_error_frames=max_duration_error_frames,
         profile_path=profile_path,
     )
+    check_audio_output(output_path, midi_path, profile_path)
     _atomic_write(
         output_path,
         (json.dumps(edited, indent=2, sort_keys=True) + "\n").encode("utf-8"),

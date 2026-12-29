@@ -42,6 +42,21 @@ class DiscoveryTests(unittest.TestCase):
         discover_profiles(Path(self.folder.name))
         self.assertNotIn("honkeypong", game_profiles.game_profiles().identifiers())
 
+    def test_profile_discovery_only_considers_inputs(self):
+        from argparse import Namespace
+        from retrolarium_kit.cli import _places
+        from retrolarium_kit.games.catalog import _check_build_paths
+
+        other = self.repository.parent / "other"
+        shutil.copytree(self.repository, other)
+        places = _places(Namespace(document=self.document, output=other / "out", report=other / "report"))
+        self.assertEqual([self.document], places)
+        discover_profiles(*places)
+        with self.assertRaises(AuthoringError):
+            _check_build_paths(self.document, [], other / "out", self.repository / "config/game_profile.json", None)
+        with self.assertRaises(AuthoringError):
+            discover_profiles(self.document, other)
+
     def test_the_cli_finds_the_profile_of_the_files_it_is_given(self) -> None:
         from retrolarium_kit.cli import main
 

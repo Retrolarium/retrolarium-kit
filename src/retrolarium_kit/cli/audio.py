@@ -12,6 +12,18 @@ from pathlib import Path
 from retrolarium_kit.cli.common import print_json
 
 
+def _audio_document(path: Path) -> dict:
+    from retrolarium_kit.core.authoring import AuthoringError
+
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise AuthoringError(f"Cannot read audio document {path}: {error}") from error
+    if not isinstance(value, dict):
+        raise AuthoringError("Audio document must be an object")
+    return value
+
+
 def command_audio_import_midi(args: argparse.Namespace) -> None:
     from retrolarium_kit.studio.audio import import_midi_into_document
 
@@ -129,8 +141,12 @@ def _doraemon_music_inputs(args: argparse.Namespace) -> tuple[dict, bytes]:
     from retrolarium_core.ines import parse_ines
     from retrolarium_kit.studio.create import _project_source
 
-    document = json.loads(args.document.read_text(encoding="utf-8"))
-    source = _project_source(load_studio_project(args.project)).read_bytes()
+    document = _audio_document(args.document)
+    from retrolarium_kit.core.file_io import check_audio_output
+
+    rom = _project_source(load_studio_project(args.project))
+    check_audio_output(args.output, args.document, args.project, rom)
+    source = rom.read_bytes()
     return document, parse_ines(source).prg
 
 
@@ -171,7 +187,12 @@ def command_audio_render_sfx(args: argparse.Namespace) -> None:
     from retrolarium_kit.platform.nes.sound_effects import CHANNEL_NAMES, render_effect
     from retrolarium_kit.studio.create import _project_source
 
-    original = source = _project_source(load_studio_project(args.project)).read_bytes()
+    from retrolarium_kit.core.file_io import check_audio_output
+
+    rom = _project_source(load_studio_project(args.project))
+    check_audio_output(args.wav, args.document, args.project, rom, args.trace)
+    check_audio_output(args.trace, args.document, args.project, rom)
+    original = source = rom.read_bytes()
     registry = game_profiles()
     digest = hashlib.sha256(original).hexdigest()
     pal = any(
@@ -185,7 +206,7 @@ def command_audio_render_sfx(args: argparse.Namespace) -> None:
     engine, periods = source_sound(source)
     if args.document is not None:
         # The project's unsaved state: effect tables edited in the studio.
-        value = json.loads(args.document.read_text(encoding="utf-8"))
+        value = _audio_document(args.document)
         profile = game_profiles().get(value.get("game"))
         revision = next((r for r in profile.revisions if r.revision_id == value.get("revision")), None)
         if revision is None:

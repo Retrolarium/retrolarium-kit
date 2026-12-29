@@ -45,6 +45,11 @@ class MidiTests(unittest.TestCase):
         with self.assertRaisesRegex(MidiError, "no tracks"):
             parse_midi_channel(header, 0)
 
+    def test_independent_sequences_cannot_share_a_tempo_map(self):
+        data = encode_midi((MidiNote(60, 0, 240),), division=960, tempo=500_000)
+        with self.assertRaises(MidiError):
+            parse_midi(data[:8] + bytes((0, 2)) + data[10:], 0, 0)
+
     def test_encode_round_trip_preserves_notes_and_tempo(self) -> None:
         notes = (MidiNote(60, 0, 240), MidiNote(64, 360, 840))
         encoded = encode_midi(notes, division=960, tempo=500_000)

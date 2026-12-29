@@ -198,6 +198,11 @@ PROFILE_PATH = Path("config/game_profile.json")
 
 # The profiles of the repositories this process opened, by game id.
 _OPENED: dict[str, GameProfile] = {}
+_PROFILE_FILES: dict[str, Path] = {}
+
+
+def opened_profile_paths() -> tuple[Path, ...]:
+    return tuple(path for game, path in _PROFILE_FILES.items() if game in _OPENED)
 
 
 def repository_profile(root: Path) -> GameProfile | None:
@@ -208,14 +213,16 @@ def repository_profile(root: Path) -> GameProfile | None:
         return None
     profile = load_game_profile(path)
     _OPENED[profile.game_id] = profile
+    _PROFILE_FILES[profile.game_id] = path.resolve()
     return profile
 
 
-def discover_profiles(*places: Path) -> None:
+def discover_profiles(*places: Path) -> bool:
     """Makes usable the profile of the game repository each place (a file or
     a folder) lies in, at any depth: a document in hack/, a generated project
     in .retrolarium/, the repository's ROM. A place outside any repository
     adds nothing."""
+    found: dict[str, tuple[Path, GameProfile]] = {}
     seen: set[Path] = set()
     for place in places:
         try:
@@ -229,8 +236,17 @@ def discover_profiles(*places: Path) -> None:
                 break
             seen.add(candidate)
             if (candidate / PROFILE_PATH).is_file():
-                repository_profile(candidate)
+                path = (candidate / PROFILE_PATH).resolve()
+                profile = load_game_profile(path)
+                previous = found.get(profile.game_id)
+                if previous and previous[0] != path:
+                    raise AuthoringError(f"Ambiguous profiles for {profile.game_id}: {previous[0]} and {path}")
+                found[profile.game_id] = (path, profile)
                 break
+    for game, (path, profile) in found.items():
+        _OPENED[game] = profile
+        _PROFILE_FILES[game] = path
+    return bool(found)
 
 
 def game_profiles() -> Registry[GameProfile]:

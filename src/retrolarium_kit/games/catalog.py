@@ -18,6 +18,7 @@ from retrolarium_kit.games.castle_excellent.rooms import (
     parse_level_document,
 )
 from retrolarium_kit.core.game_profiles import (
+    opened_profile_paths,
     load_game_profile,
     game_profiles,
     recognize_revision,
@@ -828,6 +829,8 @@ def _check_build_paths(
     """Refuse a build that would write over what it reads, or write its two
     outputs to one file, before anything is written."""
     inputs = {path.resolve(): "the source image"}
+    for profile in opened_profile_paths():
+        inputs.setdefault(profile, "the game profile")
     if custom_profile is not None:
         inputs.setdefault(custom_profile.resolve(), "the game profile")
     for document in document_paths:

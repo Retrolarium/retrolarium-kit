@@ -152,6 +152,8 @@ def parse_midi(data: bytes, track_index: int, channel: int) -> MidiTrack:
         raise MidiError("MIDI channel must be in 0..15")
     if len(data) < 14 or data[:4] != b"MThd":
         raise MidiError("not a Standard MIDI file")
+    if int.from_bytes(data[8:10], "big") not in (0, 1):
+        raise MidiError("Only synchronous MIDI formats 0 and 1 are supported")
     header_size = int.from_bytes(data[4:8], "big")
     if header_size < 6 or 8 + header_size > len(data):
         raise MidiError("invalid MIDI header length")
