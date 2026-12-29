@@ -35,13 +35,15 @@ MNEMONICS = frozenset(
 DATA_DIRECTIVES = frozenset(
     {".addr", ".asciiz", ".byte", ".dbyt", ".faraddr", ".incbin", ".literal", ".res", ".tag", ".word"}
 )
-BLOCK_OPENERS = frozenset({".enum", ".macro", ".proc", ".repeat", ".scope", ".struct", ".union"})
-BLOCK_CLOSERS = frozenset({".endenum", ".endmacro", ".endproc", ".endrepeat", ".endscope", ".endstruct", ".endunion"})
+BLOCK_OPENERS = frozenset({".enum", ".macro", ".mac", ".proc", ".repeat", ".scope", ".struct", ".union"})
+BLOCK_CLOSERS = frozenset(
+    {".endenum", ".endmacro", ".endmac", ".endrep", ".endproc", ".endrepeat", ".endscope", ".endstruct", ".endunion"}
+)
 BLOCK_MIDDLES = frozenset({".else", ".elseif"})
 DIRECTIVE_RE = re.compile(r"^\.[A-Za-z][A-Za-z0-9]*")
-LABEL_RE = re.compile(r"^(?P<label>[A-Za-z_@.?][A-Za-z0-9_@.?]*:)(?P<tail>.*)$")
-TOKEN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]*")
-ASSIGNMENT_RE = re.compile(r"^[A-Za-z_@.?][A-Za-z0-9_@.?]*\s*=")
+LABEL_RE = re.compile(r"^(?P<label>[A-Za-z_@.?][A-Za-z0-9_@.?]*:(?![=:]))(?P<tail>.*)$")
+TOKEN_RE = re.compile(r"^[A-Za-z_@.?][A-Za-z0-9_@.?]*")
+ASSIGNMENT_RE = re.compile(r"^[A-Za-z_@.?][A-Za-z0-9_@.?]*\s*:?=")
 MACHINE_CODE_COMMENT_RE = re.compile(r"^\$[0-9A-Fa-f]{4}(?:\s+[0-9A-Fa-f]{2})*$")
 
 
@@ -220,6 +222,13 @@ def lint_file(path: Path, style: Ca65Style = Ca65Style()) -> list[Issue]:
                 )
             continue
 
+        if ASSIGNMENT_RE.match(statement):
+            if leading:
+                issues.append(
+                    Issue(path, line_number, "assignment-indent", "symbol assignments must start at column zero")
+                )
+            continue
+
         directive = DIRECTIVE_RE.match(statement)
         if directive:
             token = directive.group(0)
@@ -252,11 +261,6 @@ def lint_file(path: Path, style: Ca65Style = Ca65Style()) -> list[Issue]:
             rest = statement[len(mnemonic) :]
             if rest and (not rest.startswith(" ") or rest.startswith("  ")):
                 issues.append(Issue(path, line_number, "operand-gap", "use one space before instruction operands"))
-        elif ASSIGNMENT_RE.match(statement):
-            if leading:
-                issues.append(
-                    Issue(path, line_number, "assignment-indent", "symbol assignments must start at column zero")
-                )
         else:
             expected = statement_indent(depth)
             if leading != expected:
@@ -285,6 +289,8 @@ def _compose(code: str, comment: str | None) -> str:
 
 
 def _normalize_statement(statement: str, depth: int) -> tuple[str, int]:
+    if ASSIGNMENT_RE.match(statement):
+        return statement, depth
     label = LABEL_RE.match(statement)
     if label and not label.group("tail").strip():
         return label.group("label"), depth
@@ -300,8 +306,6 @@ def _normalize_statement(statement: str, depth: int) -> tuple[str, int]:
         rest = statement[len(token.group(0)) :].strip()
         code = mnemonic if not rest else f"{mnemonic} {rest}"
         return " " * statement_indent(depth) + code, depth
-    if ASSIGNMENT_RE.match(statement):
-        return statement, depth
     return " " * statement_indent(depth) + statement, depth
 
 
@@ -337,7 +341,7 @@ def format_text(original: str, style: Ca65Style = Ca65Style()) -> str:
 
 
 def format_file(path: Path, style: Ca65Style = Ca65Style()) -> bool:
-    original = path.read_text(encoding="utf-8")
+    original = path.read_bytes().decode("utf-8")
     normalized = format_text(original, style)
     if normalized == original:
         return False

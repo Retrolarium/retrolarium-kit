@@ -5,6 +5,9 @@ hooks: install the core's Git hooks into a game repository."""
 from __future__ import annotations
 
 import argparse
+import os
+import shlex
+import subprocess
 from pathlib import Path
 import sys
 
@@ -44,9 +47,8 @@ def rltool_command() -> str:
     """How a Makefile reaches this kit: RLTOOL for the installed hooks."""
     python = Path(sys.executable).as_posix()
     script = Path(__file__).resolve().parents[3] / "rltool.py"
-    if script.is_file():
-        return f"{python} {script.as_posix()}"
-    return f"{python} -m retrolarium_kit"
+    args = [python, script.as_posix()] if script.is_file() else [python, "-m", "retrolarium_kit"]
+    return subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
 
 
 def command_hooks(args: argparse.Namespace) -> None:

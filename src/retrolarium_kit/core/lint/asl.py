@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import re
 from pathlib import Path
 
+from retrolarium_kit.core.lint import ca65
 from retrolarium_kit.core.lint.issues import Issue, write_text
 
 SUFFIXES = (".s", ".inc")
@@ -30,7 +31,9 @@ BLOCK_CLOSE_RE = re.compile(r"^\s*endm\b", re.IGNORECASE)
 # "NAME equ value", "NAME := value" and "NAME macro args" define NAME in the
 # label field (a local ".name" too), so the name stays at column zero even
 # though what follows reads like a mnemonic.
-LABEL_FIELD_RE = re.compile(r"^(\.?[A-Za-z_][A-Za-z0-9_]*)(\s+(?:(?:equ|set|macro)\b|:=).*)$", re.IGNORECASE)
+LABEL_FIELD_RE = re.compile(
+    r"^(\.?[A-Za-z_][A-Za-z0-9_]*)(\s+(?:(?:equ|set|macro|function|struct|label)\b|:=|=).*)$", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -47,24 +50,14 @@ class AslStyle:
 def split_comment(text: str) -> tuple[str, str]:
     """Split a line into (code, comment), respecting quoted strings: a
     semicolon inside a string literal is part of the data."""
-    in_string = False
-    for index, char in enumerate(text):
-        if char == '"':
-            in_string = not in_string
-        elif char == ";" and not in_string:
-            return text[:index], text[index:]
-    return text, ""
+    code, comment = ca65.split_comment(text)
+    return code, "" if comment is None else ";" + comment
 
 
 def untab(text: str) -> str:
-    """Tabs to single spaces, except inside a quoted string, where a tab is
-    a byte of the data."""
+    """Preserve literal bytes in both quote styles."""
     code, comment = split_comment(text)
-    parts = code.split('"')
-    # Even parts lie outside strings.
-    return '"'.join(
-        part.replace("\t", " ") if index % 2 == 0 else part for index, part in enumerate(parts)
-    ) + comment.replace("\t", " ")
+    return ca65.expand_tabs(code, width=1) + comment.replace("\t", " ")
 
 
 def _normalize_comment(comment: str) -> str:
@@ -204,7 +197,7 @@ def lint_file(path: Path, style: AslStyle = AslStyle()) -> list[Issue]:
     if text.endswith("\n\n"):
         issues.append(Issue(path, 0, "final-newline", "file ends with more than one newline"))
 
-    lines = text.split("\n")
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     columns = _label_columns(lines, style)
     depth = 0
     previous_blank = False
@@ -262,14 +255,14 @@ def lint_file(path: Path, style: AslStyle = AslStyle()) -> list[Issue]:
         expected = _normalize_line(line, depth, columns[number - 1], style)
         if line.rstrip() != expected:
             issues.append(Issue(path, number, "layout", f"expected: {expected!r}"))
-        if BLOCK_OPEN_RE.match(line):
+        if BLOCK_OPEN_RE.match(split_comment(line)[0]):
             depth += 1
     return issues
 
 
 def format_text(text: str, style: AslStyle = AslStyle()) -> str:
     """The house-style form of an AS source."""
-    lines = text.split("\n")
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     if lines and lines[-1] == "":
         lines.pop()
     columns = _label_columns(lines, style)
@@ -280,7 +273,7 @@ def format_text(text: str, style: AslStyle = AslStyle()) -> str:
         if BLOCK_CLOSE_RE.match(line):
             depth = max(0, depth - 1)
         normalized = _normalize_line(line, depth, columns[index], style)
-        if BLOCK_OPEN_RE.match(line):
+        if BLOCK_OPEN_RE.match(split_comment(line)[0]):
             depth += 1
         if not normalized:
             if previous_blank or not output:
@@ -296,7 +289,7 @@ def format_text(text: str, style: AslStyle = AslStyle()) -> str:
 
 
 def format_file(path: Path, style: AslStyle = AslStyle()) -> bool:
-    original = path.read_text(encoding="utf-8")
+    original = path.read_bytes().decode("utf-8")
     normalized = format_text(original, style)
     if normalized == original:
         return False

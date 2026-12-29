@@ -16,6 +16,12 @@ def lint(source: str) -> set[str]:
 
 
 class Ca65StyleTests(unittest.TestCase):
+    def test_instruction_prefix_and_assignment_operator_are_preserved(self):
+        source = "BIT_MASK = 2\nPPUCTRL:=$2000\n"
+        self.assertEqual(source, ca65.format_text(source))
+        self.assertEqual(ca65.next_depth(".endrep", 1), 0)
+        self.assertEqual(ca65.next_depth(".endmac", 1), 0)
+
     def test_formatting_keeps_a_tab_inside_a_string(self) -> None:
         formatted = ca65.format_text('Label:\n\t.byte "A\tB"\t; one\ttwo\n')
         self.assertTrue(formatted.startswith('Label:\n    .byte "A\tB"  ; one'))

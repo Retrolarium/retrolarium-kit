@@ -165,6 +165,11 @@ class LabelColumns(unittest.TestCase):
 
 
 class NormalizeFile(unittest.TestCase):
+    def test_character_data_and_definition_columns(self):
+        text = asl.format_text("; Macro list\nVALUE = 1\nmsg: dc.b ';','\t'\n")
+        self.assertTrue(text.splitlines()[1].startswith("VALUE "))
+        self.assertIn("';','\t'", text)
+
     def test_blank_runs_collapse_and_file_ends_with_one_newline(self):
         result = normalize_file("A:\n\n\n\nB:\n\n\n")
         self.assertEqual(result, "A:\n\nB:\n")

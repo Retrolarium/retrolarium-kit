@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Keep assignment names, quoted bytes and block nesting intact when formatting
+  assembly. Quote tool paths for Make.
+
 - Preserve extracted edits during preparation, recover interrupted source
   refreshes and protect custom game profiles during builds.
 
