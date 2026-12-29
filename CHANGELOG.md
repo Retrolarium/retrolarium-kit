@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Run lint and code formatters on unpacked game projects without requiring Git.
+  Respect project exclusions and keep hand-formatted JSON intact.
+
 - Require complete movie checkpoints, the requested image for revision playback
   and results for explicitly selected profile tables.
 

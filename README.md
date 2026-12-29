@@ -436,6 +436,14 @@ always skips `.git`, `build`, `.retrolarium` and `hack`. `"json": "indent"` also
 lays JSON out with two-space indentation, for games that write their JSON by
 machine.
 
+For an unpacked game with `config/lint.json`, `rltool lint` and `rltool format`
+use the project's files without requiring Git. The formatters honor
+`.formatignore` and skip build output, Studio working folders, nested checkouts,
+and paths under `text.skip`. When the game defines a `text` section,
+`rltool lint` handles JSON layout and the code formatters leave JSON alone in
+the unpacked project. In a checkout, code formatters still use tracked files. A
+failed Git listing stops the check.
+
 The `text` check also flags tab-indented recipes in `Makefile`, `makefile`,
 `GNUmakefile` and `.mk` files that start with an inline assignment such as
 `PYTHONPATH=scripts python run.py` or with `test`, `[`, `echo -n`, `source` or

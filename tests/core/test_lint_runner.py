@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import helpers  # noqa: F401  (src/ on sys.path)
 from retrolarium_kit.cli import main
@@ -55,6 +56,57 @@ class ConfigTests(unittest.TestCase):
 
 
 class RunTests(unittest.TestCase):
+    def test_unpacked_project_checks_and_fixes_code_without_git(self) -> None:
+        from retrolarium_core import formatting
+
+        def formatter(root, files, check, own):
+            self.assertEqual(files, ["src/tool.py"])
+            source = root / files[0]
+            if source.read_bytes() == b"x = 1\n":
+                return [], []
+            if not check:
+                source.write_bytes(b"x = 1\n")
+            return files, []
+
+        language = formatting.Language("Python", ("*.py", "*.json"), (), formatter, lambda: None)
+        with (
+            tempfile.TemporaryDirectory() as work,
+            mock.patch.object(formatting, "LANGUAGES", (language,)),
+            mock.patch.object(formatting, "_git_files", side_effect=AssertionError("unexpected Git lookup")),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            root = Path(work).resolve()
+            repository(root, {**CONFIG, "text": {"json": "valid", "skip": ["references"]}})
+            source = root / "src/tool.py"
+            source.write_bytes(b"x=1\n")
+            layout = b'{"b": 1, "a": [1,2]}\n'
+            (root / "data.json").write_bytes(layout)
+            (root / ".formatignore").write_bytes(b"archive/\n")
+            for folder in ("build", ".retrolarium", "hack", "references", "archive", "third_party", "node_modules"):
+                (root / folder).mkdir()
+                (root / folder / "example.py").write_bytes(b"x=1\n")
+            config = load_config(root)
+            issues = run(root, config)
+            self.assertEqual([(issue.code, issue.path) for issue in issues], [("code-format", source)])
+            self.assertEqual(source.read_bytes(), b"x=1\n")
+            self.assertEqual(main(["lint", "--project", work, "--fix"]), 0)
+            self.assertEqual(source.read_bytes(), b"x = 1\n")
+            self.assertEqual((root / "data.json").read_bytes(), layout)
+            source.write_bytes(b"x=1\n")
+            self.assertEqual(main(["format", "--project", work]), 0)
+            self.assertEqual(source.read_bytes(), b"x = 1\n")
+            self.assertEqual(main(["format", "--project", work, "--check"]), 0)
+            self.assertFalse((root / ".git").exists())
+
+    def test_failed_checkout_listing_does_not_switch_to_unpacked_files(self) -> None:
+        failed = subprocess.CompletedProcess(["git"], 1, stdout=b"", stderr=b"index unavailable")
+        with tempfile.TemporaryDirectory() as work, mock.patch.object(text, "list_files", return_value=failed):
+            root = Path(work)
+            repository(root)
+            (root / ".git").write_text("gitdir: other", encoding="utf-8")
+            with self.assertRaisesRegex(LintError, "index unavailable"):
+                run(root, load_config(root), only=("text",))
+
     def test_label_limit_applies_to_original_assembly_and_exact_exceptions(self) -> None:
         config = {
             **CONFIG,

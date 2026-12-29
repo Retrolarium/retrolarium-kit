@@ -17,10 +17,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 from pathlib import Path
 
 from retrolarium_kit.core.git_index import list_files
-from retrolarium_kit.core.lint.issues import Issue, write_text
+from retrolarium_kit.core.lint.issues import Issue, LintError, write_text
 
 TEXT_SUFFIXES = frozenset({".asm", ".cfg", ".inc", ".java", ".json", ".lua", ".md", ".mk", ".py", ".s", ".txt"})
 MAKEFILE_NAMES = frozenset({"Makefile", "makefile", "GNUmakefile"})
@@ -37,24 +38,65 @@ def _skipped(relative: Path, skip: tuple[tuple[str, ...], ...]) -> bool:
     return any(parts[: len(prefix)] == prefix for prefix in skip)
 
 
-def _candidates(root: Path) -> list[Path]:
-    if (root / ".git").exists():
-        listed = list_files(root, include_untracked=True)
-        if listed.returncode == 0:
-            return [root / os.fsdecode(raw) for raw in listed.stdout.split(b"\0") if raw]
-    return list(root.rglob("*"))
+def has_index(root: Path) -> bool:
+    """A worktree can have a .git file instead of a directory."""
+    try:
+        (root / ".git").lstat()
+    except FileNotFoundError:
+        return False
+    return True
 
 
-def project_files(root: Path, skip: tuple[str, ...] = ()) -> list[Path]:
+def _walk_error(error: OSError) -> None:
+    raise LintError(f"cannot list project files: {error}") from error
+
+
+def _linked(path: Path) -> bool:
+    # Do not descend into directory links or Windows junctions in an unpacked tree.
+    info = path.lstat()
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_reparse_tag", 0) & 0x20000000)
+
+
+def unpacked_files(root: Path, skip: tuple[str, ...]) -> list[str]:
+    """Collect project-relative names without consulting a parent checkout."""
+    prefixes = tuple(Path(item).parts for item in (*ALWAYS_SKIPPED, *skip))
+    names = []
+    for folder, dirs, files in os.walk(root, onerror=_walk_error):
+        here = Path(folder)
+        relative = here.relative_to(root)
+        dirs[:] = [
+            name
+            for name in dirs
+            if name not in {".git", ".venv", "node_modules", "third_party"}
+            and not _skipped(relative / name, prefixes)
+            and not _linked(here / name)
+            and not (here / name / ".git").exists()
+        ]
+        for name in files:
+            path = relative / name
+            if not _skipped(path, prefixes) and not _linked(root / path) and (root / path).is_file():
+                names.append(path.as_posix())
+    return sorted(names)
+
+
+def project_files(root: Path, skip: tuple[str, ...] = (), *, candidates: list[str] | None = None) -> list[Path]:
     """The text files the contract covers, under root."""
-    prefixes = tuple(tuple(Path(item).parts) for item in (*ALWAYS_SKIPPED, *skip))
-    paths: list[Path] = []
-    for path in _candidates(root):
-        relative = path.relative_to(root)
-        if not path.is_file() or _skipped(relative, prefixes):
+    if candidates is None:
+        if has_index(root):
+            listed = list_files(root, include_untracked=True)
+            if listed.returncode:
+                raise LintError(listed.stderr.decode("utf-8", "replace").strip() or "git ls-files failed")
+            candidates = [os.fsdecode(raw) for raw in listed.stdout.split(b"\0") if raw]
+        else:
+            candidates = unpacked_files(root, skip)
+    prefixes = tuple(Path(item).parts for item in (*ALWAYS_SKIPPED, *skip))
+    paths = []
+    for name in candidates:
+        relative = Path(name)
+        if relative.suffix.lower() not in TEXT_SUFFIXES and relative.name not in TEXT_NAMES:
             continue
-        if path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES:
-            paths.append(path)
+        if not _skipped(relative, prefixes) and (root / relative).is_file():
+            paths.append(root / relative)
     return sorted(set(paths))
 
 

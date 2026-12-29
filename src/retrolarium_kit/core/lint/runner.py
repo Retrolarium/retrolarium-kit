@@ -119,6 +119,13 @@ def assembly_files(
     return sorted(files, key=lambda item: item.as_posix().lower())
 
 
+def unpacked_code_files(config: LintConfig, names: list[str]) -> list[str]:
+    # The text section owns JSON layout, including hand-formatted JSON.
+    if config.text_skip is not None:
+        return [name for name in names if not name.lower().endswith(".json")]
+    return names
+
+
 def run(
     root: Path,
     config: LintConfig,
@@ -133,6 +140,9 @@ def run(
     root = root.resolve()
     selected = [section for section in config.sections if not only or section in only]
     issues: list[Issue] = []
+    candidates = None
+    if ("text" in selected or "code" in selected) and not text.has_index(root):
+        candidates = text.unpacked_files(root, config.text_skip or ())
     if "assembly" in selected:
         module, _ = DIALECTS[config.dialect]
         files = assembly_files(root, config, paths)
@@ -158,7 +168,7 @@ def run(
         issues += found
         report(f"[{'FAIL' if found else 'OK'}] assembly labels: checked {len(files)} source(s)")
     if "text" in selected:
-        files = text.project_files(root, config.text_skip or ())
+        files = text.project_files(root, config.text_skip or (), candidates=candidates)
         changed = 0
         if fix:
             for path in files:
@@ -176,9 +186,11 @@ def run(
     if "code" in selected:
         from retrolarium_core import formatting
 
+        if candidates is not None:
+            candidates = unpacked_code_files(config, candidates)
         if fix:
-            formatting.results(root)
-        for result in formatting.results(root, check=True):
+            formatting.results(root, candidates=candidates)
+        for result in formatting.results(root, check=True, candidates=candidates):
             if result.missing:
                 report(f"{result.language.upper()} FORMAT NOT CHECKED: install {result.missing}")
                 continue

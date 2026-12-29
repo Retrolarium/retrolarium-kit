@@ -1,5 +1,5 @@
 """lint: check (or with --fix, apply) a game repository's house style.
-format: Retrolarium Core's formatters over any repository's tracked files.
+format: format tracked files or an unpacked game project.
 hooks: install the core's Git hooks into a game repository."""
 
 from __future__ import annotations
@@ -28,7 +28,15 @@ def command_lint(args: argparse.Namespace) -> None:
 def command_format(args: argparse.Namespace) -> None:
     from retrolarium_core import formatting
 
-    if formatting.run(args.project.resolve(), args.check, out=sys.stdout):
+    from retrolarium_kit.core.lint import text
+    from retrolarium_kit.core.lint.runner import CONFIG_PATH, load_config, unpacked_code_files
+
+    root = args.project.resolve()
+    candidates = None
+    if not text.has_index(root) and (root / CONFIG_PATH).is_file():
+        config = load_config(root)
+        candidates = unpacked_code_files(config, text.unpacked_files(root, config.text_skip or ()))
+    if formatting.run(root, args.check, out=sys.stdout, candidates=candidates):
         raise SystemExit(1)
 
 
@@ -69,9 +77,7 @@ def add_parsers(commands: argparse._SubParsersAction) -> None:
     lint.add_argument("paths", nargs="*", type=Path, help="assembly files or folders to check instead of the config's")
     lint.set_defaults(handler=command_lint)
 
-    formatter = commands.add_parser(
-        "format", help="format a repository's tracked files (Markdown, Python, C++, Lua, JSON and the rest)"
-    )
+    formatter = commands.add_parser("format", help="format tracked files or an unpacked game with config/lint.json")
     formatter.add_argument(
         "--project", type=Path, default=Path("."), help="repository root (default: the current directory)"
     )

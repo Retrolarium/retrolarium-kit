@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 dependencies = [
-  "retrolarium-core @ git+https://github.com/Retrolarium/retrolarium-core@19d0d9812c539d60358d3250ab75c1da3c74eca9",
+  "retrolarium-core @ git+https://github.com/Retrolarium/retrolarium-core@674fc3ddaf7fdb82b3aa666430720f651b1d0037",
 ]
 
 [project.scripts]
