@@ -290,6 +290,8 @@ def machine_for(platform: str) -> str:
 
 
 def _resolve_frames(check: Check, total: int) -> list[int]:
+    if not check.frames:
+        raise MovieError("no movie check frames")
     result = []
     for frame in check.frames:
         number = total if frame == "end" else int(frame)
@@ -433,8 +435,8 @@ def load_check(path: Path) -> tuple[dict, Check]:
             raise ValueError("movie must name a recording")
         if "offset" in spec:
             spec["offset"] = _check_integer(spec["offset"], "offset")
-        if not isinstance(spec.get("frames"), list):
-            raise ValueError("frames must be a list")
+        if not isinstance(spec.get("frames"), list) or not spec["frames"]:
+            raise ValueError("frames must be a non-empty list")
         frames = tuple("end" if f == "end" else _check_integer(f, "frame") for f in spec["frames"])
         expected = spec.get("expected", {})
         if not isinstance(expected, dict):
@@ -462,6 +464,17 @@ def load_check(path: Path) -> tuple[dict, Check]:
         return spec, Check(cells, frames)
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError) as exc:
         raise MovieError(f"cannot read movie check {path}: {exc}") from exc
+
+
+def require_checkpoints(check: Check, total: int, expected: dict, stop_at: int | None = None) -> None:
+    """Check declared measurements before adding a playback-only stop frame."""
+    for frame in _resolve_frames(check, total):
+        if stop_at is not None and frame > stop_at:
+            continue
+        label = "end" if frame == total and "end" in check.frames else str(frame)
+        values = expected.get(label)
+        if not values or not check.cells or any(cell.name not in values for cell in check.cells):
+            raise MovieError(f"missing expected cells for frame {label}; run rltool movie golden first")
 
 
 def compare(

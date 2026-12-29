@@ -136,6 +136,12 @@ class ProfileTablesTests(unittest.TestCase):
         self.assertEqual(1, len(problems))
         self.assertIn(f"japan-v10 {name}", problems[0])
 
+    def test_no_silent_skip_for_selected_revision(self):
+        spec = {"revisions": {"derived": {"match": {"revision": "base"}}}}
+        for selected in ("typo", "derived"):
+            with self.assertRaisesRegex(profile_tables.ProfileTablesError, selected):
+                profile_tables.resolve_all(self.game, spec, {selected})
+
     def test_a_revision_not_built_is_named(self) -> None:
         spec = {"revisions": {"x": {"engine": "e", "dbg": "build/none.dbg", "offsets": "image"}}, "engines": {"e": []}}
         with self.assertRaisesRegex(profile_tables.ProfileTablesError, "build the revision first"):

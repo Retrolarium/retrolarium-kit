@@ -202,9 +202,17 @@ def resolve_all(
 ) -> dict[str, dict]:
     """Every revision's tables: only the given revisions, and a revision
     found by match only when its image and its reference are here."""
+    selected = None if revisions is None else set(revisions)
+    if selected is not None:
+        for revision in revisions:
+            settings = spec["revisions"].get(revision)
+            if settings is None:
+                raise ProfileTablesError(f"unknown revision {revision}")
+            if "match" in settings:
+                selected.add(settings["match"]["revision"])
     output: dict[str, dict] = {}
     for revision, settings in spec["revisions"].items():
-        if "match" in settings or (revisions is not None and revision not in revisions):
+        if "match" in settings or (selected is not None and revision not in selected):
             continue
         debug = DebugInfo(game_root / settings["dbg"], assembly_root or game_root)
         output[revision] = resolve(spec["engines"][settings["engine"]], debug, settings["offsets"])
@@ -218,6 +226,11 @@ def resolve_all(
             and (game_root / found["reference_image"]).is_file()
         ):
             output[revision] = match(found, output, game_root)
+    if revisions is not None:
+        for revision in sorted(revisions):
+            if not output.get(revision):
+                raise ProfileTablesError(f"no tables checked for {revision}: check the reference and revision images")
+        output = {key: value for key, value in output.items() if key in revisions}
     return output
 
 

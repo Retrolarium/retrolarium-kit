@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Require complete movie checkpoints, the requested image for revision playback
+  and results for explicitly selected profile tables.
+
 - Refresh unchanged documents together with their originals, flag conflicting
   edits and duplicate document schemas, and expose FDS synthesis in disk
   projects.

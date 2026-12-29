@@ -32,7 +32,9 @@ def _mame(args: argparse.Namespace) -> Path:
     return path
 
 
-def _play(args: argparse.Namespace, check_path: Path, *, watch: bool = False) -> tuple[Path, dict, dict, object]:
+def _play(
+    args: argparse.Namespace, check_path: Path, *, watch: bool = False, golden: bool = False
+) -> tuple[Path, dict, dict, object]:
     from retrolarium_kit.core import movies
 
     spec_path = check_path.resolve()
@@ -42,17 +44,20 @@ def _play(args: argparse.Namespace, check_path: Path, *, watch: bool = False) ->
     # check's on top of it.
     movie.offset += spec.get("offset", 0)
     stop_at = getattr(args, "stop_at", None)
+    if not golden:
+        movies.require_checkpoints(check, len(movie.frames), spec.get("expected", {}), stop_at)
     if stop_at:
         # Only the start of the movie: the checkpoints up to that frame, and
         # the run ends there.
+        keep_end = "end" in check.frames and stop_at == len(movie.frames)
         kept = tuple(frame for frame in check.frames if frame != "end" and int(frame) < stop_at)
-        check = movies.Check(check.cells, kept + (stop_at,))
+        check = movies.Check(check.cells, kept + ("end" if keep_end else stop_at,))
         spec = {
             **spec,
             "expected": {
                 label: values
                 for label, values in spec.get("expected", {}).items()
-                if label != "end" and int(label) <= stop_at
+                if (keep_end if label == "end" else int(label) <= stop_at)
             },
         }
     stay = None if not watch else not (stop_at or getattr(args, "close", False))
@@ -64,7 +69,7 @@ def _play(args: argparse.Namespace, check_path: Path, *, watch: bool = False) ->
 
 def command_golden(args: argparse.Namespace) -> None:
     for check_path in args.checks:
-        spec_path, spec, snapshot, _check = _play(args, check_path)
+        spec_path, spec, snapshot, _check = _play(args, check_path, golden=True)
         spec["expected"] = {label: snapshot[label] for label in sorted(snapshot, key=_frame_order)}
         spec_path.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8", newline="\n")
         print(f"[OK] {spec_path.name}: expected values for {len(snapshot)} frame(s) written")
@@ -162,6 +167,8 @@ def command_plan(args: argparse.Namespace) -> None:
         rom = args.rom
         platform = args.platform or _platform_of(rom)
     data = Path(rom).read_bytes()
+    if args.descriptor is not None and hashlib.sha256(data).hexdigest() != revision.sha256:
+        raise movies.MovieError(f"{rom} does not match revision {revision.id}")
     if args.movies_root is not None:
         folder = args.movies_root / hashlib.sha1(data).hexdigest()
     mame = _mame(args)

@@ -164,6 +164,7 @@ class RecordingTests(unittest.TestCase):
                 ({}, "movie"),
                 ({"offset": "later"}, "offset"),
                 ({"frames": ["later"]}, "frame"),
+                ({"frames": []}, "frame"),
                 ({"expected": {"later": {}}}, "expected frame"),
                 ({"expected": {"end": []}}, "cell"),
             ]:
@@ -174,6 +175,18 @@ class RecordingTests(unittest.TestCase):
             path.write_text(json.dumps({**spec, "movie": "sample.fm2", "offset": "-2"}), encoding="utf-8")
             metadata, check = movies.load_check(path)
             self.assertEqual((metadata["offset"], check.frames), (-2, (10, "end")))
+
+    def test_expected_covers_every_declared_measurement(self):
+        check = movies.Check((Cell("x", 1), Cell("y", 2)), (4, 8, "end"))
+        expected = {"4": {"x": "01", "y": "02"}}
+        movies.require_checkpoints(check, 8, expected, stop_at=6)
+        with self.assertRaisesRegex(MovieError, "end"):
+            movies.require_checkpoints(check, 8, expected)
+        expected["end"] = {"x": "01"}
+        with self.assertRaisesRegex(MovieError, "end"):
+            movies.require_checkpoints(check, 8, expected)
+        expected["end"]["y"] = "02"
+        movies.require_checkpoints(check, 8, expected)
 
     def test_snapshots_compare_cell_by_cell(self) -> None:
         expected = {"100": {"lives": "03"}, "end": {"lives": "01", "score": "0120"}}
