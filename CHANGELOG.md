@@ -2,6 +2,8 @@
 
 ## 0.6.0 — Unreleased
 
+- Reject inconsistent shared bytes in Z80 programs with overlapping ROM spans.
+
 - Preserve local images and unrelated assets during import and repair. Recover
   an interrupted snapshot swap before restoring original documents.
 

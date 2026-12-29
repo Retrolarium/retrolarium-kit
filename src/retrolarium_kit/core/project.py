@@ -308,6 +308,7 @@ def _asl_build(
     z80_prebuild = operation.get("z80_prebuild", [])
     if not isinstance(z80_prebuild, list):
         raise ProjectError("Z80 prebuild must be an array")
+    compiled: list[tuple[int, bytes]] = []
     for index, item in enumerate(z80_prebuild):
         if not isinstance(item, dict):
             raise ProjectError(f"Z80 prebuild {index} must be an object")
@@ -348,6 +349,22 @@ def _asl_build(
             project_directory=project_directory,
             environment=suite.process_environment(),
         )
+        # Older recipes do not describe the ROM span of each program.
+        if "rom_offset" in item or "rom_size" in item:
+            try:
+                offset = int(item.get("rom_offset", ""))
+                size = int(item.get("rom_size", ""))
+            except (TypeError, ValueError) as error:
+                raise ProjectError(f"Invalid ROM span for Z80 program {index}") from error
+            payload = z80_output.read_bytes()
+            if offset < 0 or size <= 0 or len(payload) != size:
+                raise ProjectError(f"Z80 program {index} does not match its ROM span")
+            for base, other in compiled:
+                left = max(base, offset)
+                right = min(base + len(other), offset + size)
+                if left < right and payload[left - offset : right - offset] != other[left - base : right - base]:
+                    raise ProjectError(f"Z80 program {index} conflicts with shared ROM bytes at {left:#x}")
+            compiled.append((offset, payload))
     if '"' in source_relative or "\n" in source_relative or "\r" in source_relative:
         raise ProjectError("AS source path cannot be represented in an include")
     object_file.parent.mkdir(parents=True, exist_ok=True)
