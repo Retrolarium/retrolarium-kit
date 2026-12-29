@@ -29,7 +29,7 @@ from retrolarium_core.fds import FdsError, parse_fds_side
 from retrolarium_core.ines import InesError, load_ines, parse_ines_prefix
 from retrolarium_core.megadrive import load_megadrive
 from retrolarium_kit.core.project import build_project, sha256_file, verify_project, write_document
-from retrolarium_kit.core.game_profiles import repository_profile
+from retrolarium_kit.core.game_profiles import PROFILE_PATH, repository_profile
 from retrolarium_core.snes import load_snes
 from retrolarium_kit.studio.source_games import MODES as SOURCE_GAME_MODES, SourceGame, source_game
 
@@ -538,6 +538,8 @@ def _inspect_project(project_file: Path, source: Mapping[str, Any]) -> dict[str,
             raise _error("source.repository", "must name the repository root as '../..'")
         boundary = root.joinpath(*repository.parts).resolve()
         # The game's profile, which the commands on this project use.
+        profile_path = boundary / PROFILE_PATH
+        profile_hash = sha256_file(profile_path) if profile_path.is_file() else None
         repository_profile(boundary)
     else:
         source_key = "manifest" if built_from_source else "disassembly"
@@ -719,6 +721,7 @@ def _inspect_project(project_file: Path, source: Mapping[str, Any]) -> dict[str,
             source_key + "_path": str(source_path),
             "sha256": source_sha256,
             "schema": manifest_schema,
+            **({"profile_path": str(profile_path), "profile_sha256": profile_hash} if rom_mode else {}),
         },
         "workspace": {
             "layout": layout,
@@ -860,6 +863,12 @@ def _publish_build(inspection: Mapping[str, Any], report: dict[str, Any]) -> dic
     inputs[Path(inspection["project_file"])] = report["project"]["sha256"]
     if "manifest_path" in inspection["source"]:
         inputs[Path(inspection["source"]["manifest_path"])] = report["snapshot_sha256"]
+    if "profile_path" in inspection["source"]:
+        profile = Path(inspection["source"]["profile_path"])
+        digest = inspection["source"]["profile_sha256"]
+        if (sha256_file(profile) if profile.is_file() else None) != digest:
+            raise StudioProjectError(f"{profile} changed during the build; build again")
+        report["profile_sha256"] = digest
     for path, digest in inputs.items():
         if sha256_file(path) != digest:
             raise StudioProjectError(f"{path} changed during the build; build again")
@@ -1054,6 +1063,8 @@ def verify_studio_project(path: Path) -> dict[str, Any]:
         differences.append("project")
     if report.get("source_sha256") != inspection["source"]["sha256"]:
         differences.append("source")
+    if inspection["source"].get("profile_sha256") != report.get("profile_sha256"):
+        differences.append("profile")
 
     game = _source_game(inspection)
     if game is not None:

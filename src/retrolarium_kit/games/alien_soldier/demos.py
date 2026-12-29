@@ -46,6 +46,8 @@ def read_steps(data: bytes) -> list[dict[str, int]]:
 
 
 def encode(steps: list[dict[str, int]], capacity: int) -> bytes:
+    if not steps or steps[0]["held"] or steps[0]["pressed"]:
+        raise DemoError("the first step stores only a duration; its buttons must be zero")
     out = bytearray(steps[0]["frames"].to_bytes(2, "big"))
     for step in steps[1:]:
         out += bytes((step["held"], step["pressed"])) + step["frames"].to_bytes(2, "big")

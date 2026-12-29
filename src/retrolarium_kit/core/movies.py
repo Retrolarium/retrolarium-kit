@@ -154,6 +154,8 @@ def read_gmv(path: Path) -> Movie:
     # 0x14 and 0x15: pad one's and pad two's kind, "3" or "6" buttons.
     if data[0x14:0x15] == b"6":
         raise MovieError(f"{path}: a 6-button pad one is not supported")
+    if data[0x15:0x16] == b"6":
+        raise MovieError(f"{path}: a 6-button pad two is not supported")
     body = data[64:]
     if len(body) % 3:
         raise MovieError(f"{path}: the frame data is not a whole number of frames")
@@ -487,7 +489,7 @@ def compare(
     for label, values in expected.items():
         for name, value in values.items():
             got = actual.get(label, {}).get(name)
-            if got == value:
+            if got is not None and got.lower() == value.lower():
                 continue
             cell = by_name.get(name)
             if (

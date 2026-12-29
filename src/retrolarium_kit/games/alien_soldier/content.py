@@ -389,7 +389,7 @@ def _base_image(project: Path, snapshot: Path, record: dict, cache: dict) -> Pat
     image = project / "build/alien-soldier-source.bin"
     if (
         not image.is_file()
-        or source_snapshot.sha256_file(image) != cache.get("image_sha256")
+        or source_snapshot.sha256_file(image) != cache.get("checked_image_sha256")
         or "demo_layout" not in cache
     ):
         section = workspace.source_profile(snapshot)
@@ -402,9 +402,10 @@ def _base_image(project: Path, snapshot: Path, record: dict, cache: dict) -> Pat
             image,
             modules=[],
             symbols=[workspace.demos.STAGES, workspace.demos.STREAMS, *labels],
+            original_sha256=record["rom_sha256"],
         )
         cache["demo_layout"] = workspace.demos.layout(source, image.read_bytes(), result["symbols"])
-        cache["image_sha256"] = source_snapshot.sha256_file(image)
+        cache["checked_image_sha256"] = source_snapshot.sha256_file(image)
         _write_cache(project, cache)
     return image
 
@@ -430,7 +431,9 @@ def build(project_root: Path) -> dict[str, object]:
             output.write_bytes(image)
             result = {"size": len(image), "changed": files}
         elif changed:
-            result = workspace.build(snapshot, record["revision"], current, output, modules=changed)
+            result = workspace.build(
+                snapshot, record["revision"], current, output, modules=changed, original_sha256=record["rom_sha256"]
+            )
         else:
             output.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(_base_image(project, snapshot, record, cache), output)

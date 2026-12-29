@@ -444,8 +444,15 @@ def _encode(
         ):
             raise SmbLevelError(f"areas[{index}] identity differs from profile")
         if pool is None:
-            area_output.extend(_encode_area(raw, name, area_capacity))
-            enemy_output.extend(_encode_enemies(raw, name, enemy_capacity))
+            area_chunk = _encode_area(raw, name, area_capacity)
+            enemy_chunk = _encode_enemies(raw, name, enemy_capacity)
+            if index:
+                previous = areas[index - 1]
+                for kind, chunk, terminator in (("area", area_chunk, 0xFD), ("enemy", enemy_chunk, 0xFF)):
+                    if previous[kind + "_implicit_terminator"] and not chunk.startswith(bytes([terminator])):
+                        raise SmbLevelError(f"{kind} stream {name!r} must keep the previous stream's terminator")
+            area_output.extend(area_chunk)
+            enemy_output.extend(enemy_chunk)
             continue
         area_stream = _area_stream(raw, name)
         enemy_stream = _enemy_stream(raw, name)

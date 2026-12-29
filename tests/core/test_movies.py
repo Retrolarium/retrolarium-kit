@@ -56,6 +56,16 @@ def reversed_bits(value: int) -> int:
 
 
 class RecordingTests(unittest.TestCase):
+    def test_hex_case_and_second_controller(self):
+        self.assertEqual([], movies.compare({"a": {"byte": "AF"}}, {"a": {"byte": "af"}}))
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "pad.gmv"
+            data = bytearray(gmv([(0xFF, 0xFF)]))
+            data[0x15] = ord("6")
+            path.write_bytes(data)
+            with self.assertRaisesRegex(MovieError, "pad two"):
+                movies.read_gmv(path)
+
     def test_conversion_keeps_its_input(self):
         from argparse import Namespace
         from retrolarium_kit.cli.movie import command_convert

@@ -197,7 +197,7 @@ def parse_midi(data: bytes, track_index: int, channel: int) -> MidiTrack:
     return MidiTrack(
         division,
         tuple(selected or ()),
-        tuple(sorted(tempos)),
+        tuple(sorted(tempos, key=lambda event: event[0])),
         tuple(sorted(selected_discarded.items())),
         selected_end_tick,
     )

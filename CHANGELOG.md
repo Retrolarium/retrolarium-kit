@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Track repository profiles in Studio builds, refresh source-only checksums and
+  preserve stream boundaries, controller input and MIDI event order.
+
 - Keep assignment names, quoted bytes and block nesting intact when formatting
   assembly. Quote tool paths for Make.
 

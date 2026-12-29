@@ -183,6 +183,7 @@ def build(
     *,
     modules=None,
     symbols: list[str] | None = None,
+    original_sha256: str | None = None,
 ) -> dict[str, Any]:
     """The ROM the documents make, written to `output`."""
     section = source_profile(root)
@@ -220,7 +221,9 @@ def build(
                 start, end = addresses.pop(levels.POOL_START), addresses.pop(levels.POOL_END)
                 if start % 2 or not 0 < start < end < size:
                     raise WorkspaceError("edited spawn chains overlap the ROM boundary")
-    if changed and "checksum" in settings:
+    if "checksum" in settings and (
+        changed or (original_sha256 is not None and hashlib.sha256(image).hexdigest() != original_sha256)
+    ):
         first, end = (int(str(value), 0) for value in settings["checksum"])
         image = stamp(image, first, end)
     output = Path(output)
