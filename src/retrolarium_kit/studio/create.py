@@ -44,6 +44,7 @@ from retrolarium_kit.studio.project import (
     _identifier,
     _mapping,
     _project_path,
+    _input_field,
     _string,
     _toml_string,
     load_studio_project,
@@ -667,8 +668,7 @@ def create_studio_project(
     }
     if schema not in schema_platforms:
         raise StudioProjectError(f"unsupported disassembly schema {schema!r}")
-    input_record = _mapping(manifest.get("input"), "source manifest input")
-    digest = _string(input_record.get("sha256"), "source manifest input.sha256")
+    digest = _string(_input_field(manifest, "sha256"), "source manifest input digest")
     _identifier(project_id, "project.id")
     _string(name, "project.name")
     _identifier(profile, "project.profile")

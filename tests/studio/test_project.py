@@ -338,6 +338,45 @@ class StudioProjectTests(unittest.TestCase):
             self.assertEqual("valid", result["status"])
             self.assertEqual(["levels"], result["enabled_tabs"])
 
+    def test_snes_workspace_rebuilds_after_clean_and_verifies_the_container(self):
+        from helpers import cartridge
+        from retrolarium_core.snes import image_manifest, parse_snes
+        from retrolarium_kit.studio.project import build_studio_project, verify_studio_project
+
+        for header in (False, True):
+            with self.subTest(header=header), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                source = root / "retrolarium-project.json"
+                data = cartridge("lorom", copier_header=header)
+                image = parse_snes(data)
+                value = manifest("snes")
+                value["input"] = image_manifest(image)
+                source.write_text(json.dumps(value), encoding="utf-8")
+                project = root / "test.rlj"
+                artifact = root / "rebuilt.sfc"
+                artifact.write_bytes(data)
+                with patched_manifest(value):
+                    created = create_studio_project(source, project, project_id="test", name="Test", profile="test.v1")
+                    self.assertEqual(image.sha256, created["source"]["sha256"])
+                artifact.unlink()
+
+                def load(path, *, verify_rebuilt=True):
+                    self.assertTrue(artifact.exists() or not verify_rebuilt)
+                    return value
+
+                def assemble(*args, **kwargs):
+                    artifact.write_bytes(data)
+                    return {"artifact": {"path": artifact.name}}
+
+                with (
+                    patch("retrolarium_kit.studio.project.load_disassembly_manifest", side_effect=load),
+                    patch("retrolarium_kit.studio.project.build_project", side_effect=assemble),
+                    patch("retrolarium_kit.studio.project.verify_project", return_value={"status": "exact"}) as verify,
+                ):
+                    build_studio_project(project)
+                    verify.assert_called_once()
+                    self.assertEqual("current", verify_studio_project(project)["status"])
+
     def test_create_emits_a_minimal_code_workspace(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

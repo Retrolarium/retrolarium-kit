@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Read SNES container hashes and sizes in Studio workspaces and allow a fresh
+  build when the previous artifact is missing.
+
 - Validate movie cell sizes, Solomon streams and Doraemon text before use and
   select PAL noise timing for SMB previews.
 

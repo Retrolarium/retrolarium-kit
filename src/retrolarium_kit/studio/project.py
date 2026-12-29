@@ -493,14 +493,22 @@ def rom_as_is(path: Path) -> tuple[Path, Path] | None:
     return files[0], files[1]
 
 
-def load_studio_project(path: Path) -> dict[str, Any]:
+def _input_field(manifest: Mapping[str, Any], key: str) -> Any:
+    # SNES verification includes the optional copier header.
+    record = _mapping(manifest.get("input"), "source manifest input")
+    if manifest.get("schema") == "retrolarium.snes.disassembly":
+        key = "container_" + key
+    return record.get(key)
+
+
+def load_studio_project(path: Path, *, verify_rebuilt: bool = True) -> dict[str, Any]:
     """Validate and return the stable normalized projection consumed by the GUI."""
 
     project_file = path.resolve()
-    return _inspect_project(project_file, _read_toml(project_file))
+    return _inspect_project(project_file, _read_toml(project_file), verify_rebuilt=verify_rebuilt)
 
 
-def _inspect_project(project_file: Path, source: Mapping[str, Any]) -> dict[str, Any]:
+def _inspect_project(project_file: Path, source: Mapping[str, Any], *, verify_rebuilt: bool = True) -> dict[str, Any]:
     root = project_file.parent
     _check_keys(
         source,
@@ -579,7 +587,7 @@ def _inspect_project(project_file: Path, source: Mapping[str, Any]) -> dict[str,
         manifest_schema = game.record_schema
     else:
         try:
-            manifest = load_disassembly_manifest(source_path)
+            manifest = load_disassembly_manifest(source_path, verify_rebuilt=verify_rebuilt)
         except ContractError as exc:
             raise _error("source.disassembly", str(exc)) from exc
         manifest_schema = _string(manifest.get("schema"), "source manifest schema")
@@ -589,8 +597,7 @@ def _inspect_project(project_file: Path, source: Mapping[str, Any]) -> dict[str,
                 "source.disassembly",
                 f"platform requires {expected_schema!r}, got {manifest_schema!r}",
             )
-        manifest_input = _mapping(manifest.get("input"), "source manifest input")
-        if manifest_input.get("sha256") != source_sha256:
+        if _input_field(manifest, "sha256") != source_sha256:
             raise _error("source.sha256", "does not match the disassembly manifest input")
 
     workspace = _mapping(source["workspace"], "workspace")
@@ -886,7 +893,9 @@ def build_studio_project(
     """Build the exact source project, then transactionally apply typed resources."""
 
     project_digest = sha256_file(path)
-    inspection = load_studio_project(path)
+    # A clean or failed build may have removed the old artifact. The new
+    # one must still pass verify_project before we apply any edits.
+    inspection = load_studio_project(path, verify_rebuilt=False)
     _require_declared_operation(inspection, "build")
     game = _source_game(inspection)
     if game is not None:
@@ -1110,7 +1119,7 @@ def verify_studio_project(path: Path) -> dict[str, Any]:
             expected_size = Path(inspection["source"]["rom_path"]).stat().st_size
         else:
             manifest = load_disassembly_manifest(Path(inspection["source"]["disassembly_path"]), verify_rebuilt=False)
-            expected_size = manifest["input"]["size"]
+            expected_size = _input_field(manifest, "size")
         # An expanded Solomon build adds a second 32 KiB PRG bank.
         if isinstance(report.get("expansion"), Mapping):
             expected_size += 0x8000
