@@ -41,6 +41,11 @@ class NormalizeLine(unittest.TestCase):
         self.assertTrue(formatted.endswith("; one two"))
         self.assertEqual(1, formatted.count("\t"))
 
+    def test_column_zero_keeps_implicit_labels(self):
+        for label in ("Name", "+", "-"):
+            self.assertEqual(normalize_line(label, 0), label)
+            self.assertTrue(normalize_line(label + " dc.b 1", 0).startswith(label + " "))
+
     def test_instruction_reaches_the_operand_column(self):
         self.assertEqual(
             normalize_line("  move.w  #$B000,d2", 0),

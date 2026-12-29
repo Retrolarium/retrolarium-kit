@@ -49,8 +49,20 @@ CONTROLS = CALLS | frozenset(
     "DBCC DBCS DBEQ DBF DBGE DBGT DBHI DBHS DBLE DBLO DBLS DBLT DBMI DBNE DBPL DBRA DBT DBVC DBVS".split()
 )
 TERMINALS = frozenset(("RTS", "RTL", "RTI", "RTE", "RTR", "JMP", "JML", "BRA"))
-MACRO_OPEN = {".macro", "macro", ".repeat", ".rept", "repeat", "rept", ".irp", "irp", ".irpc", "irpc", "while"}
-MACRO_CLOSE = {".endmacro", "endmacro", ".endrepeat", ".endr", "endr", ".endm", "endm", "endw", "endwhile"}
+MACRO_OPEN = {".mac", ".macro", "macro", ".repeat", ".rept", "repeat", "rept", ".irp", "irp", ".irpc", "irpc", "while"}
+MACRO_CLOSE = {
+    ".endmac",
+    ".endrep",
+    ".endmacro",
+    "endmacro",
+    ".endrepeat",
+    ".endr",
+    "endr",
+    ".endm",
+    "endm",
+    "endw",
+    "endwhile",
+}
 SUFFIXES = {".asm", ".s", ".inc", ".a65", ".a"}
 IGNORED = {".git", ".venv", "__pycache__", "build", "data", "node_modules", "vendor"}
 LABEL = re.compile(r"^([A-Za-z_@.?][\w@.?]*|[+-]+|\d+):\s*")

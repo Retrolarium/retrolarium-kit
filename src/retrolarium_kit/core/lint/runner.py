@@ -49,6 +49,8 @@ def _style(dialect: str, settings: dict[str, Any]) -> Any:
     unknown = sorted(set(settings) - names)
     if unknown:
         raise LintError(f"lint config: {dialect} has no setting {', '.join(unknown)}")
+    if "label_tab" in settings and (type(settings["label_tab"]) is not int or settings["label_tab"] <= 0):
+        raise LintError("label_tab must be a positive integer")
     return style_type(**settings)
 
 
@@ -148,7 +150,14 @@ def run(
         files = assembly_files(root, config, paths)
         if not files:
             raise LintError(f"no {config.dialect} sources under {', '.join(paths or config.paths)}")
-        changed = sum(module.format_file(path, config.style) for path in files) if fix else 0
+        changed = 0
+        if fix:
+            for path in files:
+                try:
+                    changed += module.format_file(path, config.style)
+                except UnicodeDecodeError:
+                    # lint_file reports the unreadable file with its path.
+                    continue
         found = [issue for path in files for issue in module.lint_file(path, config.style)]
         issues += found
         action = f"formatted {changed}, checked" if fix else "checked"

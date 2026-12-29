@@ -85,6 +85,8 @@ def _pad_label(head: str, column: int) -> str:
 
 
 def _tab_stop(width: int, minimum: int, style: AslStyle) -> int:
+    if type(style.label_tab) is not int or style.label_tab <= 0:
+        raise ValueError("label_tab must be a positive integer")
     column = minimum
     while column < width + 1:
         column += style.label_tab
@@ -181,6 +183,14 @@ def _normalize_line(line: str, depth: int, column: int | None, style: AslStyle) 
             head = _pad_label(head, stop) + body
         return _place_comment(head, comment, style)
 
+    if not code[0].isspace():
+        # AS treats the first field in column zero as a label even
+        # without a colon. Preserve local and anonymous labels too.
+        fields = stripped.split(None, 1)
+        head = fields[0]
+        if len(fields) == 2:
+            head = _pad_label(head, _tab_stop(len(head), indent, style)) + _collapse_operand_spacing(fields[1], style)
+        return _place_comment(head, comment, style)
     return _place_comment(" " * indent + _collapse_operand_spacing(stripped, style), comment, style)
 
 
