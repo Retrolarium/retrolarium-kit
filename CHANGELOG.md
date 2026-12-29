@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Plan movies from disassembly workspaces, check the selected revision before
+  resuming and keep the original Vs. board for edited images.
+
 - Require complete Flicky fonts and the same graphics asset order as Studio
   before encoding.
 

@@ -330,7 +330,11 @@ def _sha256(path: Path) -> str:
 
 def identify_rom(path: Path) -> list[dict[str, str]]:
     """Every revision of the repository catalog whose image this file is."""
-    digest = _sha256(path)
+    return identify_digest(_sha256(path))
+
+
+def identify_digest(digest: str) -> list[dict[str, str]]:
+    """Recognize the original of an edited image without reopening it."""
     return [
         {"game": game_id, "revision": revision["id"], "name": revision["name"]}
         for game_id, entry in repository_catalog()["games"].items()

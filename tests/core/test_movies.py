@@ -55,6 +55,74 @@ def reversed_bits(value: int) -> int:
     return int(f"{value:08b}"[::-1], 2)
 
 
+class MoviePlanTests(unittest.TestCase):
+    def plan(self, root, *arguments):
+        import contextlib
+        import io
+        from retrolarium_kit.cli import parser
+
+        mame = root / "mame"
+        mame.touch()
+        args = parser().parse_args(["movie", "plan", "--mame", str(mame), *map(str, arguments)])
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            args.handler(args)
+        return json.loads(out.getvalue())
+
+    def test_resume_matches_revision_and_platform(self):
+        import hashlib
+        from helpers import nrom16_image
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            rom = root / "base.nes"
+            rom.write_bytes(nrom16_image())
+            sha = hashlib.sha1(rom.read_bytes()).hexdigest()
+            path = root / "session.rlmovie"
+            args = ("--rom", rom, "--movie", path, "--prepared", root / "playing.rlmovie", "--resume")
+            for platform, digest in (("nes", "a" * 40), ("megadrive", sha)):
+                movies.write_rlmovie(Movie(platform, [Frame()], "mame", notes={"rom": digest}), path)
+                with self.assertRaises(MovieError):
+                    self.plan(root, *args)
+            movies.write_rlmovie(Movie("nes", [Frame()], "mame", notes={"rom": sha}), path)
+            self.assertEqual(sha, self.plan(root, *args)["rom"]["sha1"])
+
+    def test_movie_plan_uses_the_exact_disassembly_build(self):
+        import hashlib
+        from helpers import nrom16_image, patched_manifest
+        from retrolarium_kit.studio.create import create_studio_project
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            rom = root / "rebuilt.nes"
+            rom.write_bytes(nrom16_image())
+            (root / "build-result.json").write_text(json.dumps({"artifact": {"path": rom.name}}), encoding="utf-8")
+            manifest = {
+                "schema": "retrolarium.nes.disassembly",
+                "schema_version": 1,
+                "input": {"sha256": hashlib.sha256(rom.read_bytes()).hexdigest(), "size": rom.stat().st_size},
+            }
+            source = root / "manifest.json"
+            source.write_text(json.dumps(manifest), encoding="utf-8")
+            project = root / "game.rlj"
+            with patched_manifest(manifest):
+                create_studio_project(source, project, project_id="example", name="Example", profile="example.v1")
+                plan = self.plan(root, "--project", project)
+            self.assertEqual(rom.resolve(), Path(plan["rom"]["path"]))
+
+    def test_edited_vs_image_uses_the_original_board(self):
+        from unittest.mock import patch
+        from retrolarium_kit.studio.repository import repository_catalog
+
+        entries = repository_catalog()["games"]["smb1"]["revisions"]
+        digest = next(entry["sha256"] for entry in entries if entry["id"] == "vs_smb")
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"RETROLARIUM_MAME_ROMS": folder}):
+            root = Path(folder)
+            rom = root / "edited.nes"
+            rom.write_bytes(b"NES" + bytes((2, 2, 0x30, 0x60)) + bytes(8 + 0xC000))
+            result = self.plan(root, "--rom", rom, "--original-sha256", digest)
+            self.assertEqual("suprmrio", result["plan"]["machine"])
+
+
 class RecordingTests(unittest.TestCase):
     def test_hex_case_and_second_controller(self):
         self.assertEqual([], movies.compare({"a": {"byte": "AF"}}, {"a": {"byte": "af"}}))

@@ -147,7 +147,7 @@ def command_plan(args: argparse.Namespace) -> None:
 
     from retrolarium_kit.core import movies
     from retrolarium_kit.core.project import launch_image_plan, revision_machine
-    from retrolarium_kit.studio.repository import load_descriptor
+    from retrolarium_kit.studio.repository import identify_digest, load_descriptor
     from retrolarium_kit.studio.source_games import source_game
 
     machine = args.machine
@@ -163,12 +163,26 @@ def command_plan(args: argparse.Namespace) -> None:
                 machine = game.repository_machine(descriptor.root, revision.id)
             machine = machine or revision_machine(descriptor.id, revision.id)
         folder = descriptor.root / "movies"
+    elif args.project is not None:
+        from retrolarium_kit.studio.create import _project_source
+        from retrolarium_kit.studio.project import load_studio_project
+
+        inspection = load_studio_project(args.project, verify_rebuilt=False)
+        platform = inspection["project"]["platform"]
+        rom = _project_source(inspection)
     else:
         rom = args.rom
         platform = args.platform or _platform_of(rom)
     data = Path(rom).read_bytes()
     if args.descriptor is not None and hashlib.sha256(data).hexdigest() != revision.sha256:
         raise movies.MovieError(f"{rom} does not match revision {revision.id}")
+    if machine is None and args.descriptor is None and platform == "nes":
+        # Hex edits change the image digest, but not the original board.
+        matches = identify_digest(args.original_sha256 or hashlib.sha256(data).hexdigest())
+        if len(matches) == 1:
+            machine = revision_machine(matches[0]["game"], matches[0]["revision"])
+    if args.resume and args.movie is None:
+        raise movies.MovieError("--resume needs --movie")
     if args.movies_root is not None:
         folder = args.movies_root / hashlib.sha1(data).hexdigest()
     mame = _mame(args)
@@ -183,6 +197,14 @@ def command_plan(args: argparse.Namespace) -> None:
         _separate_output(args.movie, args.prepared)
         _separate_output(Path(rom), args.prepared)
         movie = movies.read_movie(args.movie)
+        if args.resume:
+            if movie.platform != platform or movie.source.split(" ")[0] != "mame" or movie.offset:
+                raise movies.MovieError("This recording cannot be resumed on the selected platform")
+            recorded = movie.notes.get("rom", "").strip().lower()
+            if recorded and recorded != hashlib.sha1(data).hexdigest():
+                raise movies.MovieError(
+                    "This recording belongs to a different ROM. Open its original revision to resume."
+                )
         skip, _trail = movies.alignment(movie)
         skip += movie.offset
         frames = movie.frames[skip:] if skip >= 0 else [movies.Frame()] * -skip + movie.frames
@@ -281,6 +303,9 @@ def add_parsers(commands: argparse._SubParsersAction) -> None:
     plan = actions.add_parser("plan", help="how the Studio runs a ROM from power-on for a movie (JSON)")
     source = plan.add_mutually_exclusive_group(required=True)
     source.add_argument("--rom", type=Path, help="any ROM or disk image")
+    source.add_argument("--project", type=Path, help="Studio project with an unedited source image")
+    plan.add_argument("--original-sha256", help="identify the original board of an edited ROM")
+    plan.add_argument("--resume", action="store_true", help="check that the movie can be continued on this ROM")
     source.add_argument("--descriptor", type=Path, help="a game repository's .rlj (with --revision)")
     plan.add_argument("--revision", help="the repository revision")
     plan.add_argument("--platform", choices=("nes", "megadrive"), help="for --rom (default: from the image)")
