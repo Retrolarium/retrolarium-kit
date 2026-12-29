@@ -39,11 +39,11 @@ def write_project(root: Path, rom: bytes | None = None) -> Path:
     if rom is None:
         rom = b"NES\x1a" + bytes((1, 0, 0, 0)) + bytes(8) + bytes(0x4000)
     files = {
-        "analysis/instructions.json": b"facts",
-        "analysis/pointers.json": b"pointers",
+        "analysis/instructions.json": b'{"schema":"retrolarium.nes.instructions","schema_version":1}',
+        "analysis/pointers.json": b'{"schema":"retrolarium.nes.pointers","schema_version":1}',
         "analysis/banks/bank00/analysis-input.nes": b"input",
         "analysis/banks/bank00/instructions.tsv": b"tsv",
-        "generated/symbols.json": b"symbols",
+        "generated/symbols.json": b'{"schema":"retrolarium.nes.symbols","schema_version":1}',
         "generated/assets/header.bin": rom[:4],
         "generated/src/prg.asm": b'.segment "PRG"\n',
         "generated/build/rebuilt.nes": rom,
@@ -80,15 +80,15 @@ def write_project(root: Path, rom: bytes | None = None) -> Path:
         },
         "facts": {
             "path": "analysis/instructions.json",
-            "sha256": digest(b"facts"),
+            "sha256": digest(files["analysis/instructions.json"]),
         },
         "symbols": {
             "path": "generated/symbols.json",
-            "sha256": digest(b"symbols"),
+            "sha256": digest(files["generated/symbols.json"]),
         },
         "pointers": {
             "path": "analysis/pointers.json",
-            "sha256": digest(b"pointers"),
+            "sha256": digest(files["analysis/pointers.json"]),
         },
         "source": {
             "dialect": "ca65",
@@ -493,6 +493,41 @@ class ProjectOperationTests(unittest.TestCase):
                 build_project(manifest, container="default")
             name = calls[0][calls[0].index("--name") + 1]
             self.assertEqual(["docker", "kill", name], calls[1])
+
+    def test_overlapping_programs_must_agree_after_assembly(self):
+        from unittest.mock import Mock
+        from retrolarium_kit.core.project import _asl_build
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "main.s").touch()
+            programs = []
+            for index in range(2):
+                (root / f"{index}.asm").touch()
+                programs.append(
+                    {
+                        "source": f"{index}.asm",
+                        "object": f"{index}.p",
+                        "output": f"{index}.bin",
+                        "rom_offset": str(20 + index),
+                        "rom_size": "2",
+                    }
+                )
+
+            def assemble(argv, **kwargs):
+                if argv[0] == "p2bin":
+                    (root / argv[2]).write_bytes(bytes((1, 2)))
+
+            tools = Mock()
+            tools.command.side_effect = lambda name: name
+            with patch("retrolarium_kit.core.project._run_build_process", side_effect=assemble):
+                with self.assertRaisesRegex(ProjectError, "shared ROM bytes"):
+                    _asl_build(
+                        {"source": "main.s", "object": "main.p", "z80_prebuild": programs},
+                        root,
+                        root / "out.bin",
+                        tools,
+                    )
 
     def test_verify_reports_exact_and_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
