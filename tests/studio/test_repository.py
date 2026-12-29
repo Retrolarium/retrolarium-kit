@@ -105,6 +105,40 @@ def write_repository(root: Path, descriptor: str = DESCRIPTOR) -> Path:
 
 
 class SourceRefreshTests(unittest.TestCase):
+    def test_import_keeps_local_image(self):
+        with tempfile.TemporaryDirectory() as work:
+            source, target = Path(work) / "input", Path(work) / "local"
+            source.write_bytes(b"input")
+            digest = repository._sha256(source)
+            repository._install_rom(source, target, digest)
+            with mock.patch.object(repository, "atomic_write") as write:
+                repository._install_rom(source, target, digest)
+                write.assert_not_called()
+            target.write_bytes(b"edited")
+            with self.assertRaises(GameRepositoryError):
+                repository._install_rom(source, target, digest)
+            self.assertEqual(target.read_bytes(), b"edited")
+
+    def test_repair_keeps_other_assets_and_source(self):
+        from retrolarium_kit.core import assets
+
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "in").write_bytes(b"ab")
+            (root / "tile.tmp").write_bytes(b"keep")
+            image = assets.Image("id", "in", 2, assets.sha1(b"ab"))
+
+            def resource(name):
+                return assets.Asset(name, "id", 0, 1, assets.sha1(b"a"))
+
+            manifest = assets.Manifest(root, ".", (image,), (resource("tile"), resource("in")))
+            with self.assertRaises(assets.AssetsError):
+                assets.split(manifest)
+            self.assertFalse((root / "tile").exists())
+            assets.split(assets.Manifest(root, ".", (image,), (resource("tile"),)), missing_only=True)
+            self.assertEqual((root / "tile.tmp").read_bytes(), b"keep")
+            self.assertEqual((root / "tile").read_bytes(), b"a")
+
     def test_resume_originals_after_swap(self):
         from retrolarium_kit.core import source_snapshot
 
@@ -154,6 +188,26 @@ class SourceRefreshTests(unittest.TestCase):
     def test_fds_views(self):
         tab = next(item for item in profile_views("smb1.v1")["tabs"] if item["id"] == "synthesis")
         self.assertEqual(set(tab["revisions"]), {"ann_fds", "smb2_jp_fds"})
+
+    def test_reset_restores_snapshot_before_documents(self):
+        from retrolarium_kit.core import source_snapshot
+
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            game = mock.Mock(record="record.json", directory="source")
+            game.documents.return_value = ["doc"]
+            desc = mock.Mock(root=root)
+            desc.revision.return_value = mock.Mock(id="test")
+            base = root / repository.WORKSPACE_DIRECTORY / "test"
+            backup = source_snapshot.backup_path(base / "source")
+            backup.mkdir(parents=True)
+            (backup / game.record).write_text("{}")
+            (base / "original").mkdir()
+            (base / "original" / "doc").write_bytes(b"base")
+            with mock.patch.object(repository, "source_game", return_value=game):
+                reset_revision(desc, "test")
+            self.assertTrue((base / "source" / game.record).is_file())
+            self.assertEqual((base / "source" / "doc").read_bytes(), b"base")
 
     def test_reset_checks_every_original_first(self):
         with tempfile.TemporaryDirectory() as directory:

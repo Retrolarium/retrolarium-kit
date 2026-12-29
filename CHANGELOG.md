@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Preserve local images and unrelated assets during import and repair. Recover
+  an interrupted snapshot swap before restoring original documents.
+
 - Use the cartridge revision to time PAL NES sound effects and noise in Studio
   previews.
 

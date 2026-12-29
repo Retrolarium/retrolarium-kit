@@ -32,6 +32,7 @@ from pathlib import Path, PurePosixPath
 from typing import Iterable, Mapping
 
 from retrolarium_kit.core.errors import KitError
+from retrolarium_kit.core.file_io import atomic_write
 
 SCHEMA = "retrolarium.assets"
 
@@ -167,7 +168,7 @@ def load(path: Path, root: Path | None = None) -> Manifest:
     hashes: dict[str, str] = {}
     duplicates = set()
     for asset in assets:
-        if hashes.setdefault(asset.path, asset.sha1) != asset.sha1:
+        if hashes.setdefault(str(Path(asset.path)), asset.sha1) != asset.sha1:
             duplicates.add(asset.path)
     if duplicates:
         raise AssetsError(f"more than one asset writes {', '.join(sorted(duplicates))} with different bytes")
@@ -207,6 +208,15 @@ def split(
     wanted = list(image_ids)
     for image_id in wanted:
         manifest.image(image_id)
+    sources = {(manifest.root / image.file).resolve() for image in manifest.images}
+    sources.update(path.resolve() for path in overrides.values())
+    destinations: dict[Path, str] = {}
+    for asset in manifest.assets:
+        path = manifest.output_path(asset).resolve()
+        if path in sources:
+            raise AssetsError(f"{asset.path} would overwrite a source image")
+        if destinations.setdefault(path, asset.sha1) != asset.sha1:
+            raise AssetsError(f"more than one asset writes {asset.path} with different bytes")
     report: list[str] = []
     for image in manifest.images:
         if wanted and image.id not in wanted:
@@ -228,10 +238,7 @@ def split(
             if target.is_file() and (missing_only or target.read_bytes() == payload):
                 kept += 1
                 continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            temporary = target.with_name(target.name + ".tmp")
-            temporary.write_bytes(payload)
-            temporary.replace(target)
+            atomic_write(target, payload, durable=False)
             written += 1
         report.append(f"[OK] {image.id}: {written} asset(s) written, {kept} unchanged")
     return report

@@ -630,6 +630,17 @@ def _project_text(descriptor: GameDescriptor, revision: Revision) -> str:
     return "\n".join(lines)
 
 
+def _install_rom(rom: Path, target: Path, expected: str) -> None:
+    if target.exists():
+        if target.is_file() and _sha256(target) == expected:
+            return
+        raise GameRepositoryError(f"{target} already exists with different contents; move it before importing")
+    data = rom.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise GameRepositoryError(f"{rom} changed during import")
+    atomic_write(target, data)
+
+
 def prepare_revision(descriptor: GameDescriptor, revision_id: str, *, rom: Path | None = None) -> dict[str, object]:
     """Make one revision ready to open and return its generated project."""
     from retrolarium_kit.games.catalog import extract_game
@@ -654,8 +665,7 @@ def prepare_revision(descriptor: GameDescriptor, revision_id: str, *, rom: Path 
                 ),
             }
         if rom.resolve() != (descriptor.root / given.rom).resolve():
-            (descriptor.root / given.rom).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(rom, descriptor.root / given.rom)
+            _install_rom(rom, descriptor.root / given.rom, given.sha256)
     built = _build_revision(descriptor, revision)
     if built is not None:
         return built
@@ -755,7 +765,15 @@ def reset_revision(descriptor: GameDescriptor, revision_id: str) -> dict[str, ob
     changes = {}
     restored = []
     documents = list(_edited_documents(descriptor, revision))
-    source_snapshot.finish_refresh(edits, original, documents)
+    game = source_game(descriptor.profile)
+    if game is not None:
+        try:
+            source_snapshot.recover(edits)
+            if not (edits / game.record).is_file():
+                raise GameRepositoryError("Missing source snapshot; prepare the revision before resetting")
+            source_snapshot.finish_refresh(edits, original, documents)
+        except source_snapshot.SnapshotError as exc:
+            raise GameRepositoryError(str(exc)) from exc
     for document in documents:
         pristine, path = original / document, edits / document
         if not pristine.is_file():
