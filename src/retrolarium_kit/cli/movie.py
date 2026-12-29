@@ -124,6 +124,13 @@ def command_mame(args: argparse.Namespace) -> None:
     print(f"[OK] movies play with {path} ({user_settings.put('mame', str(path))})")
 
 
+def _separate_output(source: Path, output: Path) -> None:
+    from retrolarium_kit.core.movies import MovieError
+
+    if output.resolve() == source.resolve() or (output.exists() and output.samefile(source)):
+        raise MovieError(f"choose a different output file to keep the original recording: {source}")
+
+
 def command_plan(args: argparse.Namespace) -> None:
     """How the Studio runs a ROM from power-on to record or play a movie: the
     launch, the image's identity, where its movies go and those already there.
@@ -166,11 +173,14 @@ def command_plan(args: argparse.Namespace) -> None:
         # The movie as MAME plays it from power-on: frame for frame, from the
         # first frame after the script starts, on the work RAM its recording
         # emulator starts with.
+        _separate_output(args.movie, args.prepared)
+        _separate_output(Path(rom), args.prepared)
         movie = movies.read_movie(args.movie)
         skip, _trail = movies.alignment(movie)
         skip += movie.offset
         frames = movie.frames[skip:] if skip >= 0 else [movies.Frame()] * -skip + movie.frames
-        movies.write_rlmovie(movies.Movie(movie.platform, frames, movie.source, 0, movie.notes), args.prepared)
+        source = movie.source if movie.source.split(" ")[0] == "mame" else f"mame from {movie.source}".rstrip()
+        movies.write_rlmovie(movies.Movie(movie.platform, frames, source, 0, movie.notes), args.prepared)
         prepared = str(args.prepared.resolve())
         power_on = movies.power_on(movie)
         if power_on:
@@ -224,6 +234,7 @@ def command_list(args: argparse.Namespace) -> None:
 def command_convert(args: argparse.Namespace) -> None:
     from retrolarium_kit.core import movies
 
+    _separate_output(args.input, args.output)
     movie = movies.read_movie(args.input)
     movies.write_rlmovie(movie, args.output)
     print(f"[OK] {args.output}: {len(movie.frames)} frames, {len(movie.runs())} runs")

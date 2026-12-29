@@ -2,6 +2,11 @@
 
 ## 0.6.0 — Unreleased
 
+- Recover missing project originals from a fresh export. Check all originals
+  before resetting a revision and roll back interrupted writes. Keep movie
+  conversions separate from their inputs and align prepared recordings only
+  once.
+
 - Preserve local edits during source updates and check script changes before
   replacing files. Refresh resource layouts and Alien Soldier baselines without
   losing edits. Select the movie machine for the active revision.

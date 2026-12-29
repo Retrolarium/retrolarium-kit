@@ -710,12 +710,37 @@ def prepare_revision(descriptor: GameDescriptor, revision_id: str, *, rom: Path 
     }
 
 
+def _replace_documents(changes: dict[Path, bytes]) -> None:
+    """Read the entire preimage before publishing the first document."""
+    before = {path: path.read_bytes() if path.exists() else None for path in changes}
+    written = []
+    try:
+        for path, data in changes.items():
+            if before[path] != data:
+                atomic_write(path, data)
+                written.append(path)
+    except OSError as exc:
+        failed = []
+        for path in reversed(written):
+            try:
+                if before[path] is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    atomic_write(path, before[path])
+            except OSError:
+                failed.append(str(path))
+        if failed:
+            raise GameRepositoryError(f"could not roll back changes to {', '.join(failed)}") from exc
+        raise
+
+
 def reset_revision(descriptor: GameDescriptor, revision_id: str) -> dict[str, object]:
     """Put back the documents a revision had when they were first taken
     from its ROM, discarding its edits."""
     revision = descriptor.revision(revision_id)
     original = descriptor.root / WORKSPACE_DIRECTORY / revision.id / "original"
     edits = _edits(descriptor, revision)
+    changes = {}
     restored = []
     for document in _edited_documents(descriptor, revision):
         pristine, path = original / document, edits / document
@@ -723,11 +748,12 @@ def reset_revision(descriptor: GameDescriptor, revision_id: str) -> dict[str, ob
             raise GameRepositoryError(
                 f"{descriptor.name} [{revision.label}] has no original of {document}; open the version once first"
             )
-        if path.is_file() and path.read_bytes() == pristine.read_bytes():
+        data = pristine.read_bytes()
+        if path.is_file() and path.read_bytes() == data:
             continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write(path, pristine.read_bytes())
+        changes[path] = data
         restored.append(document)
+    _replace_documents(changes)
     return {"status": "reset", "revision": revision.id, "label": revision.label, "restored_documents": restored}
 
 
@@ -942,6 +968,14 @@ def _prepare_source(
     created = []
     try:
         source_snapshot.recover(snapshot)
+        # A project may have been copied without its originals. Never
+        # promote editable documents to baselines, even on a current snapshot.
+        missing = [doc for doc in documents if not (original / doc).is_file() and (snapshot / doc).is_file()]
+        if missing:
+            with tempfile.TemporaryDirectory(dir=workspace) as temp:
+                fresh = Path(temp)
+                game.create(descriptor.root, rom, fresh, revision.id, revision.rom)
+                _replace_documents({original / doc: (fresh / game.directory / doc).read_bytes() for doc in missing})
         # A snapshot moves to the current source once its originals are kept;
         # one that lacks a document a newer kit edits gets it either way.
         if snapshot.is_dir() and (

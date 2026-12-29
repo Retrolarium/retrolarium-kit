@@ -105,6 +105,44 @@ def write_repository(root: Path, descriptor: str = DESCRIPTOR) -> Path:
 
 
 class SourceRefreshTests(unittest.TestCase):
+    def test_reset_checks_every_original_first(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            descriptor = mock.Mock(root=root)
+            descriptor.revision.return_value = mock.Mock(id="test")
+            original = root / repository.WORKSPACE_DIRECTORY / "test" / "original"
+            original.mkdir(parents=True)
+            (original / "a").write_bytes(b"base")
+            (root / "a").write_bytes(b"edit")
+            with (
+                mock.patch.object(repository, "_edits", return_value=root),
+                mock.patch.object(repository, "_edited_documents", return_value=["a", "b"]),
+            ):
+                with self.assertRaises(GameRepositoryError):
+                    reset_revision(descriptor, "test")
+            self.assertEqual((root / "a").read_bytes(), b"edit")
+
+    def test_missing_original_is_exported_from_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / repository.WORKSPACE_DIRECTORY / "jp"
+            snapshot = workspace / "source"
+            snapshot.mkdir(parents=True)
+            (snapshot / "doc").write_bytes(b"edit")
+
+            def create(repo, rom, work, revision, name):
+                (work / "source").mkdir()
+                (work / "source/doc").write_bytes(b"base")
+
+            game = mock.Mock(directory="source", create=create, errors=(ValueError,))
+            game.documents.return_value = ["doc"]
+            with mock.patch.object(repository, "_edits", return_value=snapshot):
+                repository._prepare_source(
+                    mock.Mock(root=root), mock.Mock(id="jp"), root / "game", workspace / "original", game
+                )
+            self.assertEqual((workspace / "original/doc").read_bytes(), b"base")
+            self.assertEqual((snapshot / "doc").read_bytes(), b"edit")
+
     def test_move_to_new_sources_preserves_local_work(self) -> None:
         with tempfile.TemporaryDirectory() as work:
             old, new, local = (Path(work) / name for name in ("old", "new", "local"))

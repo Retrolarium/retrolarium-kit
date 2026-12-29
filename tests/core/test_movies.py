@@ -56,6 +56,17 @@ def reversed_bits(value: int) -> int:
 
 
 class RecordingTests(unittest.TestCase):
+    def test_conversion_keeps_its_input(self):
+        from argparse import Namespace
+        from retrolarium_kit.cli.movie import command_convert
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "input.fm2"
+            path.write_bytes(FM2.encode())
+            with self.assertRaises(MovieError):
+                command_convert(Namespace(input=path, output=path))
+            self.assertEqual(path.read_bytes(), FM2.encode())
+
     def test_fm2_pads_and_commands(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "movie.fm2"

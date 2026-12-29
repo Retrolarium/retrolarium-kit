@@ -210,7 +210,9 @@ def write_rlmovie(movie: Movie, path: Path) -> None:
     for count, frame in movie.runs():
         line = f"{count} {frame.pad1:02x} {frame.pad2:02x}"
         lines.append(f"{line} {frame.command}" if frame.command else line)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    from retrolarium_kit.core.file_io import atomic_write
+
+    atomic_write(path, ("\n".join(lines) + "\n").encode("utf-8"))
 
 
 def read_rlmovie(path: Path) -> Movie:
