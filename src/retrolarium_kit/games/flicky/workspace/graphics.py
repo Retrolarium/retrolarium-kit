@@ -135,10 +135,10 @@ def asset_table(document: dict[str, Any]) -> dict[str, dict[str, Any]]:
     assets = document.get("assets")
     if not isinstance(assets, list):
         raise ValueError("graphics document has no asset list")
-    result = {asset.get("id"): asset for asset in assets}
-    expected = {identifier for identifier, _kind, _path, _capacity in ASSETS}
-    if set(result) != expected or len(result) != len(assets):
-        raise ValueError("graphics asset identity differs from the manifest")
+    # Studio addresses each asset by its canonical position.
+    if [asset.get("id") for asset in assets] != [entry[0] for entry in ASSETS]:
+        raise ValueError("graphics asset identity or order differs from the manifest")
+    result = {asset["id"]: asset for asset in assets}
     return result
 
 
@@ -179,6 +179,8 @@ def encode_asset(asset: dict[str, Any], root: Path) -> bytes:
         packed = reference if plain == original_plain else nemesis_encode(plain, reference)
     elif expected_kind == "tiles_1bpp":
         packed = tiles_to_font(asset.get("tiles"))
+        if len(packed) != capacity:
+            raise ValueError(f"{identifier}: tile count cannot change")
     elif expected_kind == "palette_compact":
         entries = asset.get("entries")
         if not isinstance(entries, list) or len(entries) != 10:

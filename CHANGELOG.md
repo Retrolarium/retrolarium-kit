@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Require complete Flicky fonts and the same graphics asset order as Studio
+  before encoding.
+
 - Read SNES container hashes and sizes in Studio workspaces and allow a fresh
   build when the previous artifact is missing.
 

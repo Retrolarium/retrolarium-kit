@@ -9,8 +9,32 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
 
-from retrolarium_kit.games.flicky.workspace import build
+from retrolarium_kit.games.flicky.workspace import build, graphics
 from retrolarium_kit.games.flicky.workspace.content import FlickyWorkspaceError
+
+
+class GraphicsTests(unittest.TestCase):
+    def test_fonts_fill_their_slots_exactly(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name, kind, path, size in graphics.ASSETS:
+                if kind != "tiles_1bpp":
+                    continue
+                with self.subTest(name=name):
+                    (root / path).parent.mkdir(parents=True, exist_ok=True)
+                    (root / path).write_bytes(bytes(size))
+                    asset = dict(id=name, kind=kind, capacity=size, tiles=graphics.font_to_tiles(bytes(size)))
+                    self.assertEqual(bytes(size), graphics.encode_asset(asset, root))
+                    for delta in (-8, 8):
+                        asset["tiles"] = graphics.font_to_tiles(bytes(size + delta))
+                        with self.assertRaisesRegex(ValueError, "tile count"):
+                            graphics.encode_asset(asset, root)
+
+    def test_graphics_follow_studio_order(self):
+        assets = [{"id": row[0]} for row in graphics.ASSETS]
+        self.assertEqual(len(assets), len(graphics.asset_table({"assets": assets})))
+        with self.assertRaisesRegex(ValueError, "order"):
+            graphics.asset_table({"assets": assets[::-1]})
 
 
 class LevelWriterTests(unittest.TestCase):
