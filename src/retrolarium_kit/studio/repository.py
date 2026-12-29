@@ -296,20 +296,28 @@ def _extraction_stamp(descriptor: GameDescriptor) -> str:
     return f"{__version__} {digest}\n"
 
 
-def _add_new_resources(edited: Path, pristine: Path, original: Path | None = None) -> bool:
+def _refresh_document(edited: Path, pristine: Path, original: Path) -> bytes | None:
     from retrolarium_kit.studio.create import merge_bundle
 
+    payload = pristine.read_bytes()
+    if edited.read_bytes() == payload:
+        return None
     try:
-        document = json.loads(edited.read_text(encoding="utf-8"))
-        fresh = json.loads(pristine.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    if not all(isinstance(item, dict) and isinstance(item.get("resources"), list) for item in (document, fresh)):
-        return False
-    if not merge_bundle(document, fresh, original or pristine):
-        return False
-    atomic_write(edited, (json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
-    return True
+        document = json.loads(edited.read_bytes())
+        fresh = json.loads(payload)
+        previous = json.loads(original.read_bytes()) if original.is_file() else None
+    except ValueError as exc:
+        raise GameRepositoryError(f"cannot refresh {edited}: {exc}") from exc
+    if document == fresh:
+        return None
+    if original.is_file() and document == previous:
+        return payload
+    if all(isinstance(item, dict) and isinstance(item.get("resources"), list) for item in (document, fresh)):
+        if merge_bundle(document, fresh, original):
+            return (json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    elif not original.is_file() or previous != fresh:
+        raise GameRepositoryError(f"cannot update edited document {edited}: incompatible profile")
+    return None
 
 
 def _sha256(path: Path) -> str:
@@ -646,6 +654,7 @@ def prepare_revision(descriptor: GameDescriptor, revision_id: str, *, rom: Path 
                 ),
             }
         if rom.resolve() != (descriptor.root / given.rom).resolve():
+            (descriptor.root / given.rom).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(rom, descriptor.root / given.rom)
     built = _build_revision(descriptor, revision)
     if built is not None:
@@ -675,6 +684,7 @@ def prepare_revision(descriptor: GameDescriptor, revision_id: str, *, rom: Path 
         stamp = _extraction_stamp(descriptor)
         refresh = not stamp_file.is_file() or stamp_file.read_text(encoding="utf-8") != stamp
         original.mkdir(parents=True, exist_ok=True)
+        changes: dict[Path, bytes] = {}
         with tempfile.TemporaryDirectory(dir=original) as work:
             for document, resource in _documents(descriptor, revision):
                 pristine = original / document
@@ -685,16 +695,18 @@ def prepare_revision(descriptor: GameDescriptor, revision_id: str, *, rom: Path 
                     fresh.parent.mkdir(parents=True, exist_ok=True)
                     extract_game(target, fresh, resource=resource)
                 if path.is_file():
-                    _add_new_resources(path, fresh, pristine)
+                    update = _refresh_document(path, fresh, pristine)
+                    if update is not None:
+                        changes[path] = update
                 else:
                     path.parent.mkdir(parents=True, exist_ok=True)
-                    atomic_write(path, fresh.read_bytes())
+                    changes[path] = fresh.read_bytes()
                     created.append(f"{HACK_DIRECTORY}/{revision.id}/{document}")
                 if fresh != pristine:
                     pristine.parent.mkdir(parents=True, exist_ok=True)
-                    atomic_write(pristine, fresh.read_bytes())
-        stamp_file.parent.mkdir(parents=True, exist_ok=True)
-        stamp_file.write_text(stamp, encoding="utf-8", newline="\n")
+                    changes[pristine] = fresh.read_bytes()
+        changes[stamp_file] = stamp.encode("utf-8")
+        _replace_documents(changes)
     project = _project_path(descriptor, revision)
     project.parent.mkdir(parents=True, exist_ok=True)
     text = _project_text(descriptor, revision)
@@ -812,13 +824,17 @@ def check_repository(
     )
     results = []
     if present:
-        here = [revision for revision in chosen if revision.build or (descriptor.root / revision.rom).is_file()]
+
+        def required_rom(revision: Revision) -> str:
+            return descriptor.revision(revision.built_from).rom if revision.build else revision.rom
+
+        here = [revision for revision in chosen if (descriptor.root / required_rom(revision)).is_file()]
         results += [
             {
                 "revision": revision.id,
                 "label": revision.label,
                 "status": "skipped",
-                "reason": f"{revision.rom} is not here",
+                "reason": f"{required_rom(revision)} is not here",
             }
             for revision in chosen
             if revision not in here
@@ -835,6 +851,7 @@ def check_repository(
             rom = descriptor.root / revision.rom
             # A built revision is built again in the copy: the check proves the build.
             if rom.is_file() and not revision.build:
+                (copy / revision.rom).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(rom, copy / revision.rom)
         shadow = load_descriptor(copy / descriptor.path.name)
         for revision in chosen:
@@ -901,7 +918,7 @@ def check_release(descriptor: GameDescriptor, manifest: Path) -> dict[str, objec
     if not isinstance(document, dict):
         raise GameRepositoryError(f"the release manifest {manifest} is not a JSON object")
     line = document.get("release_line")
-    if RELEASE_LINES.get(str(line)) != document.get("release_kind"):
+    if not isinstance(line, str) or line not in RELEASE_LINES or RELEASE_LINES[line] != document.get("release_kind"):
         problems.append(
             f"release_line {line!r} and release_kind {document.get('release_kind')!r} "
             "are not 3.0 or 3.x with release_kind retrolarium"

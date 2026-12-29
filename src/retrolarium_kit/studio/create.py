@@ -214,6 +214,10 @@ def merge_bundle(document: dict, fresh: dict, original: Path) -> list[str]:
             adopted.append(name)
         elif name in previous and (
             mine.get("codec") != item.get("codec")
+            or (
+                item.get("codec") in {"nes.fixed-text-fields.v1", "nes.ppu-screen-packets.v1"}
+                and previous[name] != item
+            )
             or (item.get("codec") == "nes.record-table.v1" and _record_shape(mine) != _record_shape(item))
         ):
             raise StudioProjectError(f"cannot update edited resource {name}: incompatible profile")

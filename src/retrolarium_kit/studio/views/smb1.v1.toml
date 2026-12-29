@@ -49,6 +49,17 @@ codec = "smb.apu-music.v1"
 capabilities = ["edit", "midi-import", "restore", "undo", "wav-preview"]
 
 [[workspace.tabs]]
+id = "synthesis"
+title = "FDS Synthesis"
+kind = "audio.synthesis"
+group = "content"
+document = "resources.json"
+resource = "resource-bundle"
+codec = "fds.music.v1"
+capabilities = ["edit", "restore", "undo"]
+revisions = ["ann_fds", "smb2_jp_fds"]
+
+[[workspace.tabs]]
 id = "text"
 title = "Text"
 kind = "text.fixed"

@@ -105,6 +105,34 @@ def write_repository(root: Path, descriptor: str = DESCRIPTOR) -> Path:
 
 
 class SourceRefreshTests(unittest.TestCase):
+    def test_refresh_plain_document(self):
+        with tempfile.TemporaryDirectory() as work:
+            old, edited, fresh = (Path(work) / name for name in ("old", "edited", "fresh"))
+            old.write_bytes(b'{"value":1}')
+            edited.write_bytes(old.read_bytes())
+            fresh.write_bytes(b'{"value":2}')
+            self.assertEqual(repository._refresh_document(edited, fresh, old), fresh.read_bytes())
+            edited.write_bytes(b'{"value":3}')
+            with self.assertRaises(repository.GameRepositoryError):
+                repository._refresh_document(edited, fresh, old)
+            self.assertIsNone(repository._refresh_document(edited, old, old))
+
+    def test_changed_layout_conflicts_with_edits(self):
+        from retrolarium_kit.studio.create import merge_bundle
+        from retrolarium_kit.studio.project import StudioProjectError
+
+        with tempfile.TemporaryDirectory() as work:
+            for codec in ("nes.fixed-text-fields.v1", "nes.ppu-screen-packets.v1"):
+                item = {"id": "a", "codec": codec, "offset": 0, "value": 1}
+                old = Path(work) / "old"
+                old.write_text(json.dumps({"resources": [item]}), encoding="utf-8")
+                with self.assertRaises(StudioProjectError):
+                    merge_bundle({"resources": [dict(item, value=2)]}, {"resources": [dict(item, offset=1)]}, old)
+
+    def test_fds_views(self):
+        tab = next(item for item in profile_views("smb1.v1")["tabs"] if item["id"] == "synthesis")
+        self.assertEqual(set(tab["revisions"]), {"ann_fds", "smb2_jp_fds"})
+
     def test_reset_checks_every_original_first(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -467,6 +495,8 @@ class DescriptorTests(unittest.TestCase):
         self.built('from = "japan-v10"\ncommand = ["copy.py", "{rom}", "{output}"]\n')
         expanded = revision_statuses(self.descriptor)["revisions"][2]
         self.assertEqual(("missing", "japan-v10"), (expanded["rom_status"], expanded["built_from"]["id"]))
+        skipped = repository.check_repository(self.descriptor, ["japan-v10-nrom256"], present=True)
+        self.assertEqual(skipped["revisions"][0]["status"], "skipped")
         needs = prepare_revision(self.descriptor, "japan-v10-nrom256")
         self.assertEqual(("needs-rom", "pacman10.nes"), (needs["status"], needs["rom"]))
         # The ROM given for it is its base's, and lands where the base's goes.
@@ -581,6 +611,9 @@ class ReleaseManifestTests(unittest.TestCase):
 
     def test_a_development_draft_may_leave_the_kit_unpinned(self) -> None:
         self.assertEqual(("ok", []), (self.check()["status"], self.check()["problems"]))
+
+    def test_release_requires_line_and_kind(self):
+        self.assertIn("release_line", self.check(release_line=None, release_kind=None)["problems"][0])
 
     def test_a_tag_ready_release_pins_this_kit(self) -> None:
         self.assertIn("must pin the kit version", self.check(status="tag-ready")["problems"][0])

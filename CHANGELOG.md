@@ -2,6 +2,10 @@
 
 ## 0.6.0 — Unreleased
 
+- Refresh unchanged documents together with their originals, flag conflicting
+  edits and duplicate document schemas, and expose FDS synthesis in disk
+  projects.
+
 - Recover missing project originals from a fresh export. Check all originals
   before resetting a revision and roll back interrupted writes. Keep movie
   conversions separate from their inputs and align prepared recordings only

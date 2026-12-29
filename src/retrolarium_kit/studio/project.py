@@ -764,9 +764,13 @@ def _validate_editor_documents(inspection: Mapping[str, Any]) -> list[dict[str, 
             for relative, digest in hashes.items()
         ]
     documents = []
+    seen_schemas: set[str] = set()
     for document_path in _unique_editor_documents(inspection):
         schema = _document_schema(document_path)
         if schema in _AUTHORING_SCHEMAS:
+            if schema in seen_schemas:
+                raise StudioProjectError(f"duplicate document schema {schema} at {document_path}")
+            seen_schemas.add(schema)
             documents.append(
                 validate_game_document_for_revision(
                     document_path,
