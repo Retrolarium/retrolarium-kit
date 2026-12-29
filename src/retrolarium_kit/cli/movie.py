@@ -174,6 +174,7 @@ def command_plan(args: argparse.Namespace) -> None:
         rom = args.rom
         platform = args.platform or _platform_of(rom)
     data = Path(rom).read_bytes()
+    rom_sha1 = hashlib.sha1(data).hexdigest()
     if args.descriptor is not None and hashlib.sha256(data).hexdigest() != revision.sha256:
         raise movies.MovieError(f"{rom} does not match revision {revision.id}")
     if machine is None and args.descriptor is None and platform == "nes":
@@ -184,7 +185,7 @@ def command_plan(args: argparse.Namespace) -> None:
     if args.resume and args.movie is None:
         raise movies.MovieError("--resume needs --movie")
     if args.movies_root is not None:
-        folder = args.movies_root / hashlib.sha1(data).hexdigest()
+        folder = args.movies_root / rom_sha1
     mame = _mame(args)
     plan = launch_image_plan(rom, platform=platform, mame=mame, machine=machine)
     prepared = None
@@ -201,7 +202,7 @@ def command_plan(args: argparse.Namespace) -> None:
             if movie.platform != platform or movie.source.split(" ")[0] != "mame" or movie.offset:
                 raise movies.MovieError("This recording cannot be resumed on the selected platform")
             recorded = movie.notes.get("rom", "").strip().lower()
-            if recorded and recorded != hashlib.sha1(data).hexdigest():
+            if recorded and recorded != rom_sha1:
                 raise movies.MovieError(
                     "This recording belongs to a different ROM. Open its original revision to resume."
                 )
@@ -234,11 +235,13 @@ def command_plan(args: argparse.Namespace) -> None:
                 "rom": {
                     "path": str(Path(rom).resolve()),
                     "name": Path(rom).name,
-                    "sha1": hashlib.sha1(data).hexdigest(),
+                    "sha1": rom_sha1,
                     "size": len(data),
                 },
                 "movies_dir": str(folder.resolve()) if folder is not None else None,
-                "movies": movies.describe_movies(folder) if folder is not None else [],
+                "movies": movies.describe_movies(folder, active_rom=rom_sha1, active_machine=plan["machine"])
+                if folder is not None
+                else [],
                 "prepared_movie": prepared,
             },
             indent=2,

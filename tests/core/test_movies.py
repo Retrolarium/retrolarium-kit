@@ -124,6 +124,25 @@ class MoviePlanTests(unittest.TestCase):
 
 
 class RecordingTests(unittest.TestCase):
+    def test_pal_recording_duration_uses_its_own_machine(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name, machine in (("current", "nespal"), ("old", ""), ("other", "nes")):
+                movie = Movie("nes", [Frame()] * 3000, "mame", notes={"rom": "a" * 40, "machine": machine})
+                movies.write_rlmovie(movie, root / (name + ".rlmovie"))
+
+            def lengths(sha):
+                return {
+                    item["file"]: item["seconds"]
+                    for item in movies.describe_movies(root, active_rom=sha, active_machine="nespal")
+                }
+
+            times = lengths("a" * 40)
+            self.assertEqual(60, times["current.rlmovie"])
+            self.assertEqual(60, times["old.rlmovie"])
+            self.assertLess(times["other.rlmovie"], 51)
+            self.assertLess(lengths("b" * 40)["old.rlmovie"], 51)
+
     def test_hex_case_and_second_controller(self):
         self.assertEqual([], movies.compare({"a": {"byte": "AF"}}, {"a": {"byte": "af"}}))
         with tempfile.TemporaryDirectory() as work:

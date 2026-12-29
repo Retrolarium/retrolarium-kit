@@ -60,7 +60,7 @@ ALIGNMENT = {"nes": (2, 1), "megadrive": (2, 1)}
 # The longest movie read: a day of play at 60 frames a second.
 MAX_FRAMES = 60 * 60 * 60 * 24
 # The header lines a movie may describe itself with, in the order written.
-DESCRIPTION_KEYS = ("title", "kind", "author", "description", "rom")
+DESCRIPTION_KEYS = ("title", "kind", "author", "description", "rom", "machine")
 MOVIE_KINDS = ("tas", "longplay", "attract", "other")
 COMMANDS = ("reset", "power")
 LUA = Path(__file__).with_name("mame_movie.lua")
@@ -514,7 +514,7 @@ MOVIE_SUFFIXES = (".rlmovie", ".fm2", ".gmv")
 FRAME_RATES = {"nes": 60.0988, "megadrive": 59.9227}
 
 
-def describe_movies(folder: Path) -> list[dict]:
+def describe_movies(folder: Path, *, active_rom: str = "", active_machine: str = "") -> list[dict]:
     """The movies in a folder, for a list to choose from: each one's path,
     platform, length and description. A recording another emulator made is
     described by the movie check that plays it (its ``title``, ``kind``,
@@ -540,6 +540,11 @@ def describe_movies(folder: Path) -> list[dict]:
         notes = {key: str(check[key]) for key in DESCRIPTION_KEYS if check.get(key)}
         if path.suffix.lower() == ".rlmovie":
             notes = {**notes, **movie.notes}
+        machine = notes.get("machine")
+        if not machine and active_rom and notes.get("rom", "").lower() == active_rom.lower():
+            # A legacy recording can borrow the machine only from the same image.
+            machine = active_machine
+        rate = 50.0 if machine in ("nespal", "megadriv", "snespal") else FRAME_RATES[movie.platform]
         frames = len(movie.frames)
         result.append(
             {
@@ -548,7 +553,7 @@ def describe_movies(folder: Path) -> list[dict]:
                 "platform": movie.platform,
                 "source": movie.source.split(" ")[0],
                 "frames": frames,
-                "seconds": round(frames / FRAME_RATES[movie.platform], 2),
+                "seconds": round(frames / rate, 2),
                 "checked": path.name in checks,
                 **{key: notes.get(key, "") for key in DESCRIPTION_KEYS},
             }

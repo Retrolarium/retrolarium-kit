@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Use the recorded MAME machine for PAL movie durations and match older
+  recordings to the active image.
+
 - Plan movies from disassembly workspaces, check the selected revision before
   resuming and keep the original Vs. board for edited images.
 
