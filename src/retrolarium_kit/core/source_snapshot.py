@@ -19,6 +19,7 @@ first exported (kept by the caller in `original`) tell which are edited.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -295,6 +296,53 @@ def current(snapshot: Path, source_root: Path, folders: Iterable[str]) -> bool:
     )
 
 
+_PENDING = ".pending-originals.json"
+
+
+def finish_refresh(snapshot: Path, original: Path, documents: Iterable[str]) -> None:
+    """Replay only known documents. Leave the journal until every write succeeds."""
+    journal = snapshot / _PENDING
+    if not journal.exists():
+        return
+    try:
+        pending = json.loads(journal.read_bytes())
+        allowed = set(documents)
+        if not isinstance(pending, dict) or not pending.keys() <= allowed:
+            raise ValueError("unexpected document list")
+        decoded = {name: base64.b64decode(value, validate=True) for name, value in pending.items()}
+    except (TypeError, ValueError) as exc:
+        raise SnapshotError(f"invalid pending originals: {exc}") from exc
+    for name, data in decoded.items():
+        path = original.joinpath(*_safe(name).parts)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(path, data)
+    journal.unlink()
+
+
+def publish(
+    snapshot: Path,
+    fresh: Path,
+    original: Path,
+    baselines: dict[str, bytes],
+    move: Callable[[Path, Path], None] | None = None,
+) -> None:
+    """Carry the pristine documents through the same rename as the edits."""
+    pending = {
+        name: base64.b64encode(data).decode("ascii")
+        for name, data in baselines.items()
+        if not (original / name).is_file() or (original / name).read_bytes() != data
+    }
+    if pending:
+        current = _tree_files(snapshot)
+        same = current is not None and current == _tree_files(fresh)
+        atomic_write((snapshot if same else fresh) / _PENDING, json.dumps(pending).encode())
+        if same:
+            finish_refresh(snapshot, original, baselines)
+            return
+    replace(snapshot, fresh, move=move)
+    finish_refresh(snapshot, original, baselines)
+
+
 def refresh(
     snapshot: Path,
     original: Path,
@@ -311,11 +359,12 @@ def refresh(
     caller-supplied merge can return a migrated edited document for a changed
     baseline, or None to retain the conflict. It runs only in staging; validation
     must accept its result before any current snapshot is replaced."""
+    documents = list(documents)
+    finish_refresh(snapshot, original, documents)
     staging = Path(tempfile.mkdtemp(prefix=".snapshot-refresh-", dir=snapshot.parent))
     try:
         fresh = staging / snapshot.name
         remake(fresh)
-        documents = list(documents)
         baselines = {relative: (fresh / relative).read_bytes() for relative in documents}
         carried, conflicts = [], []
         for relative in documents:
@@ -339,10 +388,7 @@ def refresh(
                 + "); the project keeps its older source"
             )
         check(fresh)
-        replace(snapshot, fresh)
-        for relative, data in baselines.items():
-            (original / relative).parent.mkdir(parents=True, exist_ok=True)
-            atomic_write(original / relative, data)
+        publish(snapshot, fresh, original, baselines)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return carried

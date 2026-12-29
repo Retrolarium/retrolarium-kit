@@ -822,10 +822,14 @@ def validate_game(path: Path, document_path: Path, *, custom_profile: Path | Non
     }
 
 
-def _check_build_paths(path: Path, document_paths: Sequence[Path], output: Path, report_path: Path | None) -> None:
+def _check_build_paths(
+    path: Path, document_paths: Sequence[Path], output: Path, report_path: Path | None, custom_profile: Path | None
+) -> None:
     """Refuse a build that would write over what it reads, or write its two
     outputs to one file, before anything is written."""
     inputs = {path.resolve(): "the source image"}
+    if custom_profile is not None:
+        inputs.setdefault(custom_profile.resolve(), "the game profile")
     for document in document_paths:
         inputs.setdefault(document.resolve(), f"the document {document}")
     for target, name in ((output, "output"), (report_path, "report")):
@@ -843,7 +847,7 @@ def build_game(
     custom_profile: Path | None = None,
     report_path: Path | None = None,
 ) -> dict[str, object]:
-    _check_build_paths(path, [document_path], output, report_path)
+    _check_build_paths(path, [document_path], output, report_path, custom_profile)
     payload, profile, revision = _read_image(path, custom_profile)
     value = _load_json(document_path)
     adapter = _adapter_for_document(value, profile, revision)
@@ -871,7 +875,7 @@ def build_game_documents(
 ) -> dict[str, object]:
     """Build several typed documents against one source and merge their edits."""
 
-    _check_build_paths(path, document_paths, output, report_path)
+    _check_build_paths(path, document_paths, output, report_path, custom_profile)
     if not document_paths:
         raise AuthoringError("composed game build needs at least one document")
     payload, profile, revision = _read_image(path, custom_profile)

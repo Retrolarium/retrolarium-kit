@@ -482,7 +482,7 @@ def _split_status(descriptor: GameDescriptor, *, run: bool) -> dict[str, object]
                 return {"status": "ok"}
             if not run:
                 return {"status": "needed"}
-            assets.split(manifest, [image], {image: rom})
+            assets.split(manifest, [image], {image: rom}, missing_only=True)
         except assets.AssetsError as exc:
             return {"status": "failed", "output": str(exc)}
         return {"status": "made"}
@@ -754,7 +754,9 @@ def reset_revision(descriptor: GameDescriptor, revision_id: str) -> dict[str, ob
     edits = _edits(descriptor, revision)
     changes = {}
     restored = []
-    for document in _edited_documents(descriptor, revision):
+    documents = list(_edited_documents(descriptor, revision))
+    source_snapshot.finish_refresh(edits, original, documents)
+    for document in documents:
         pristine, path = original / document, edits / document
         if not pristine.is_file():
             raise GameRepositoryError(
@@ -985,6 +987,7 @@ def _prepare_source(
     created = []
     try:
         source_snapshot.recover(snapshot)
+        source_snapshot.finish_refresh(snapshot, original, documents)
         # A project may have been copied without its originals. Never
         # promote editable documents to baselines, even on a current snapshot.
         missing = [doc for doc in documents if not (original / doc).is_file() and (snapshot / doc).is_file()]
@@ -1010,6 +1013,11 @@ def _prepare_source(
         if not pristine.is_file():
             pristine.parent.mkdir(parents=True, exist_ok=True)
             atomic_write(pristine, (snapshot / document).read_bytes())
+        if not (snapshot / document).is_file():
+            target = snapshot / document
+            target.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write(target, pristine.read_bytes())
+            created.append(f"{WORKSPACE_DIRECTORY}/{revision.id}/{snapshot.name}/{document}")
     return created
 
 

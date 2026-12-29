@@ -105,6 +105,28 @@ def write_repository(root: Path, descriptor: str = DESCRIPTOR) -> Path:
 
 
 class SourceRefreshTests(unittest.TestCase):
+    def test_resume_originals_after_swap(self):
+        from retrolarium_kit.core import source_snapshot
+
+        with tempfile.TemporaryDirectory() as work:
+            snapshot, fresh, original = (Path(work) / name for name in ("snapshot", "fresh", "original"))
+            for folder in (snapshot, fresh, original):
+                folder.mkdir()
+                (folder / "doc").write_bytes(b"old")
+            (fresh / "doc").write_bytes(b"edited")
+
+            def write(path, data):
+                if path.parent == original:
+                    raise OSError("disk full")
+                repository.atomic_write(path, data)
+
+            with mock.patch.object(source_snapshot, "atomic_write", side_effect=write):
+                with self.assertRaises(OSError):
+                    source_snapshot.publish(snapshot, fresh, original, {"doc": b"new"})
+            source_snapshot.finish_refresh(snapshot, original, ["doc"])
+            self.assertEqual((snapshot / "doc").read_bytes(), b"edited")
+            self.assertEqual((original / "doc").read_bytes(), b"new")
+
     def test_refresh_plain_document(self):
         with tempfile.TemporaryDirectory() as work:
             old, edited, fresh = (Path(work) / name for name in ("old", "edited", "fresh"))
@@ -122,7 +144,7 @@ class SourceRefreshTests(unittest.TestCase):
         from retrolarium_kit.studio.project import StudioProjectError
 
         with tempfile.TemporaryDirectory() as work:
-            for codec in ("nes.fixed-text-fields.v1", "nes.ppu-screen-packets.v1"):
+            for codec in ("nes.fixed-text-fields.v1", "nes.ppu-screen-packets.v1", "nes.chr-2bpp.v1"):
                 item = {"id": "a", "codec": codec, "offset": 0, "value": 1}
                 old = Path(work) / "old"
                 old.write_text(json.dumps({"resources": [item]}), encoding="utf-8")

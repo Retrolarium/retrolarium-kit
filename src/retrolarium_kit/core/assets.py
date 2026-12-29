@@ -194,7 +194,13 @@ def present(manifest: Manifest, image: Image) -> bool:
     return (manifest.root / image.file).is_file()
 
 
-def split(manifest: Manifest, image_ids: Iterable[str] = (), overrides: Mapping[str, Path] | None = None) -> list[str]:
+def split(
+    manifest: Manifest,
+    image_ids: Iterable[str] = (),
+    overrides: Mapping[str, Path] | None = None,
+    *,
+    missing_only: bool = False,
+) -> list[str]:
     """Cut the assets out of the images asked for (all whose file is present
     when none is), writing only files whose bytes change; return the report."""
     overrides = dict(overrides or {})
@@ -219,7 +225,7 @@ def split(manifest: Manifest, image_ids: Iterable[str] = (), overrides: Mapping[
                     f"have SHA-1 {sha1(payload)}, the manifest says {asset.sha1}"
                 )
             target = manifest.output_path(asset)
-            if target.is_file() and target.read_bytes() == payload:
+            if target.is_file() and (missing_only or target.read_bytes() == payload):
                 kept += 1
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)

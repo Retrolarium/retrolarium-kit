@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Preserve extracted edits during preparation, recover interrupted source
+  refreshes and protect custom game profiles during builds.
+
 - Run lint and code formatters on unpacked game projects without requiring Git.
   Respect project exclusions and keep hand-formatted JSON intact.
 

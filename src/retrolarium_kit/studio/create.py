@@ -214,11 +214,11 @@ def merge_bundle(document: dict, fresh: dict, original: Path) -> list[str]:
             adopted.append(name)
         elif name in previous and (
             mine.get("codec") != item.get("codec")
+            or (item.get("codec") not in {"nes.byte-tables.v1", "nes.record-table.v1"} and previous[name] != item)
             or (
-                item.get("codec") in {"nes.fixed-text-fields.v1", "nes.ppu-screen-packets.v1"}
-                and previous[name] != item
+                item.get("codec") == "nes.record-table.v1"
+                and (_record_shape(mine) != _record_shape(item) or previous[name].get("records") != item.get("records"))
             )
-            or (item.get("codec") == "nes.record-table.v1" and _record_shape(mine) != _record_shape(item))
         ):
             raise StudioProjectError(f"cannot update edited resource {name}: incompatible profile")
     # Tables read from the game (nes.byte-tables.v1) are never edited: a
