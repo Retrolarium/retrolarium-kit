@@ -1426,6 +1426,9 @@ def render_music_header_pcm(
         parameters.get("cpu_frequency", NTSC_CPU_FREQUENCY) if cpu_frequency is None else cpu_frequency,
         "cpu_frequency",
     )
+    from retrolarium_kit.platform.nes.sound_effects import PAL_NOISE_PERIODS
+
+    noise_periods = PAL_NOISE_PERIODS if resolved_frame_rate < 55 else NOISE_PERIODS
     if not isinstance(muted_channels, tuple) or any(channel not in CHANNELS for channel in muted_channels):
         raise SmbApuError("muted_channels must contain known channel names")
     selector_context = music_selector_context(value, parameters, selector_name) if selector_name is not None else None
@@ -1502,7 +1505,7 @@ def render_music_header_pcm(
                     "noise length counter",
                     maximum=0xFF,
                 )
-                shift_rate = resolved_cpu_frequency / NOISE_PERIODS[period_index]
+                shift_rate = resolved_cpu_frequency / noise_periods[period_index]
                 gate_samples = round(length_counter * rate / (resolved_frame_rate * 2.0))
                 gate_end = min(end, start + gate_samples)
                 for sample in range(start, end):

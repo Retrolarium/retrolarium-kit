@@ -176,6 +176,8 @@ class RecordingTests(unittest.TestCase):
                 ({"frames": ["later"]}, "frame"),
                 ({"frames": []}, "frame"),
                 ({"expected": {"later": {}}}, "expected frame"),
+                ({"cells": {"x": {"address": 0, "length": 0}}}, "length"),
+                ({"cells": {"x": {"address": 0, "length": 2}}, "expected": {"end": {"x": "00"}}}, "length"),
                 ({"expected": {"end": []}}, "cell"),
             ]:
                 data = {**spec, "movie": "sample.fm2", **fields} if fields else spec

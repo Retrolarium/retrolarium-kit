@@ -155,6 +155,13 @@ def _parse_title_stream(data: bytes, address: int, text_records: Mapping[int, st
     raise DoraemonTextError("title stream has no terminator")
 
 
+def _hex_bytes(value: object, field: str) -> bytes:
+    try:
+        return bytes.fromhex(str(value))
+    except ValueError as exc:
+        raise DoraemonTextError(f"{field} must hold complete hexadecimal bytes") from exc
+
+
 def _encode_title_stream(records: Any, start_address: int, expected_count: int) -> bytes:
     if not isinstance(records, list) or len(records) != expected_count:
         raise DoraemonTextError(f"the title stream holds {expected_count} records")
@@ -167,7 +174,11 @@ def _encode_title_stream(records: Any, start_address: int, expected_count: int) 
             raise DoraemonTextError("title record PPU address is outside name-table space")
         if ("text" in record) == ("hex" in record):
             raise DoraemonTextError("a title record holds text or hex")
-        payload = _encode_title_text(str(record["text"])) if "text" in record else bytes.fromhex(str(record["hex"]))
+        payload = (
+            _encode_title_text(str(record["text"]))
+            if "text" in record
+            else _hex_bytes(record["hex"], "title record hex")
+        )
         if not 1 <= len(payload) <= 256:
             raise DoraemonTextError("title record payload size is outside 1..256")
         output += ppu_address.to_bytes(2, "big") + bytes((len(payload) & 0xFF,)) + payload
@@ -219,7 +230,7 @@ def _encode_help_screen(screen: Any, expected: Mapping[str, Any], screen_size: i
             if len(raw) != int(span["size"]):
                 raise DoraemonTextError(f"{span['id']} keeps {span['size']} places")
         else:
-            raw = bytes.fromhex(str(segment["hex"]))
+            raw = _hex_bytes(segment["hex"], "chapter-help segment hex")
         output += raw
     if spans or len(output) != screen_size:
         raise DoraemonTextError("chapter-help screen coverage differs")
@@ -270,7 +281,7 @@ def _encode_content(content: Mapping[str, Any], manifest: Mapping[str, Any]) -> 
     rows = content["ending_nametable_rows"]
     if not isinstance(rows, list) or len(rows) != int(ending["row_count"]):
         raise DoraemonTextError("the ending name table has 32 rows")
-    ending_raw = b"".join(bytes.fromhex(str(row)) for row in rows)
+    ending_raw = b"".join(_hex_bytes(row, "ending nametable row") for row in rows)
     if len(ending_raw) != _region_size(ending):
         raise DoraemonTextError("an ending name-table row has the wrong width")
     help_spec = manifest["chapter_help_screens"]
@@ -335,7 +346,12 @@ def parse_text_document(value: object, profile: GameProfile, revision: RevisionS
         if value[key] != expected:
             raise DoraemonTextError(f"text {key} differs from profile")
     content = {name: value[name] for name in FIELDS}
-    _encode_content(content, manifest)
+    try:
+        _encode_content(content, manifest)
+    except DoraemonTextError:
+        raise
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        raise DoraemonTextError(f"Invalid text field: {error}") from error
     return DoraemonTextDocument(profile.game_id, revision.revision_id, revision.sha256, content)
 
 

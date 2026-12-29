@@ -101,15 +101,16 @@ def encode_maze_grid(
     return bytes(((length - 1) << 6) | tile for length, tile in tokens)
 
 
-def _passable_components(grid: Sequence[Sequence[int]]) -> list[int]:
+def _passable_components(grid: Sequence[Sequence[int]]) -> tuple[list[int], set[tuple[int, int]]]:
     rows = len(grid)
     columns = len(grid[0])
     remaining = {(row, column) for row in range(rows) for column in range(columns) if grid[row][column] < 0x10}
     sizes = []
+    reachable = set()
     while remaining:
         start = remaining.pop()
         queue = deque((start,))
-        size = 1
+        component = {start}
         while queue:
             row, column = queue.popleft()
             for neighbor in (
@@ -121,9 +122,11 @@ def _passable_components(grid: Sequence[Sequence[int]]) -> list[int]:
                 if neighbor in remaining:
                     remaining.remove(neighbor)
                     queue.append(neighbor)
-                    size += 1
-        sizes.append(size)
-    return sorted(sizes, reverse=True)
+                    component.add(neighbor)
+        sizes.append(len(component))
+        if PACMAN_SPAWN in component:
+            reachable = component
+    return sorted(sizes, reverse=True), reachable
 
 
 def inspect_maze(
@@ -171,7 +174,12 @@ def inspect_maze(
     for column in (0, COLUMNS - 1):
         if grid[TUNNEL_ROW][column] >= 0x10:
             errors.append(f"tunnel endpoint ({TUNNEL_ROW},{column}) must remain passable")
-    components = _passable_components(grid)
+    components, reachable = _passable_components(grid)
+    if any(
+        tile in PELLET_TILES and (r, c) not in reachable for r, row in enumerate(grid) for c, tile in enumerate(row)
+    ):
+        errors.append("not all pellets are reachable from the Pac-Man spawn")
+
     if len(components) > 2 or (len(components) == 2 and components[1] > 6):
         errors.append(f"passable maze is unexpectedly disconnected: {components}")
     elif len(components) == 2:

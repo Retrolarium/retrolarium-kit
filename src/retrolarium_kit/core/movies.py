@@ -456,13 +456,19 @@ def load_check(path: Path) -> tuple[dict, Check]:
             Cell(
                 name,
                 int(str(item["address"]), 0),
-                int(item.get("length", 1)),
+                _check_integer(item.get("length", 1), "cell length"),
                 item.get("space", "program"),
                 int(item.get("tolerance", 0)),
                 item.get("endian", "big"),
             )
             for name, item in spec["cells"].items()
         )
+        for cell in cells:
+            if cell.length <= 0:
+                raise ValueError(f"cell {cell.name} length must be positive")
+            for label, values in expected.items():
+                if cell.name in values and len(bytes.fromhex(values[cell.name])) != cell.length:
+                    raise ValueError(f"expected frame {label} cell {cell.name} has the wrong length")
         return spec, Check(cells, frames)
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError) as exc:
         raise MovieError(f"cannot read movie check {path}: {exc}") from exc

@@ -2,6 +2,12 @@
 
 ## 0.6.0 — Unreleased
 
+- Validate movie cell sizes, Solomon streams and Doraemon text before use and
+  select PAL noise timing for SMB previews.
+
+- Check maze reachability and final record values. Keep AS labels in column zero
+  and handle short ca65 directives and invalid formatter inputs.
+
 - Protect audio inputs during export and import, report malformed audio
   documents, retain Pac-Man note extensions and reject asynchronous MIDI tracks.
 

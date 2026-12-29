@@ -314,6 +314,19 @@ def decode_rooms(source: bytes, profile: GameProfile, revision: RevisionSpec) ->
     )
 
 
+def _check_stream_limits(room: SolomonRoom) -> None:
+    if room.item_stream is None or room.enemy_stream is None:
+        raise SolomonError("expanded rooms need item and enemy streams")
+    for label, stream in (
+        ("item", encode_item_stream(room.item_stream)),
+        ("enemy", encode_enemy_stream(room.enemy_stream)),
+    ):
+        if len(stream) > STREAM_LIMIT:
+            raise SolomonError(
+                f"room {room.number} {label} stream is {len(stream)} bytes; the decoder reads at most {STREAM_LIMIT}"
+            )
+
+
 def parse_room_document(document: object, profile: GameProfile, revision: RevisionSpec) -> SolomonRoomDocument:
     if not isinstance(document, Mapping):
         raise SolomonError("Solomon room document must be an object")
@@ -375,6 +388,8 @@ def parse_room_document(document: object, profile: GameProfile, revision: Revisi
                 ),
             )
         )
+        if version >= STREAM_DOCUMENT_VERSION:
+            _check_stream_limits(rooms[-1])
     schedules: tuple[MirrorSchedule, ...] = ()
     mirror_sets: tuple[MirrorEnemySet, ...] = ()
     special_rooms = None
@@ -490,17 +505,7 @@ def build_rooms(
         # The streams go to bank 0 of the expanded image (expand_room_build);
         # here they only have to fit the decoders and the enemy pool.
         for room in document.rooms:
-            if room.item_stream is None or room.enemy_stream is None:
-                raise SolomonError("expanded rooms need item and enemy streams")
-            for label, stream in (
-                ("item", encode_item_stream(room.item_stream)),
-                ("enemy", encode_enemy_stream(room.enemy_stream)),
-            ):
-                if len(stream) > STREAM_LIMIT:
-                    raise SolomonError(
-                        f"room {room.number} {label} stream is {len(stream)} bytes; "
-                        f"the decoder reads at most {STREAM_LIMIT}"
-                    )
+            _check_stream_limits(room)
     elif document.schema_version >= STREAM_DOCUMENT_VERSION:
         resources = _stream_resources(profile, revision)
         if resources is None:

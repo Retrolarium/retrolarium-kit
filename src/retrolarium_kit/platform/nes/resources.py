@@ -1077,6 +1077,21 @@ def build_resources(
             report["ranges"] = range_reports
         reports.append(report)
     output = BuildPlan(source_sha256, ChangeSet.from_iterable(changes)).apply(source)
+    # Locked cells are not patched and can alias other fields. Check
+    # uniqueness on the actual output, not just the requested rows.
+    for raw, spec in zip(document.resources, specs):
+        if spec.codec != RECORD_TABLE_CODEC:
+            continue
+        actual = decode_records(output, spec.parameters, spec.resource_id)
+        for field in actual["fields"]:
+            if not field.get("unique"):
+                continue
+            name = field["name"]
+            values = [row[name] for row in actual["records"]]
+            if len(set(values)) != len(values) or any(
+                values[r] != raw["records"][r][name] for r in field.get("locked", ())
+            ):
+                raise NesResourceError(f"{spec.resource_id} {name} must remain unique with locked records")
     return output, {
         "schema": "retrolarium.nes-resource-build",
         "schema_version": 1,

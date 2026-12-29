@@ -571,6 +571,7 @@ LENGTHS = (
     32,
     30,
 )
+PAL_NOISE_PERIODS = (4, 8, 14, 30, 60, 88, 118, 148, 188, 236, 354, 472, 708, 944, 1890, 3778)
 NOISE_PERIODS = (4, 8, 16, 32, 64, 96, 128, 160, 202, 254, 380, 508, 762, 1016, 2034, 4068)
 DUTIES = (0.125, 0.25, 0.5, 0.75)
 TRIANGLE = tuple(range(15, -1, -1)) + tuple(range(16))
@@ -762,9 +763,7 @@ class Apu:
     def __init__(self, sample_rate: int = SAMPLE_RATE, *, pal: bool = False) -> None:
         self.clock = 1_662_607.0 if pal else CPU_CLOCK
         self.frame_cycles = self.clock / 50.0070 if pal else FRAME_CYCLES
-        self.noise_periods = (
-            (4, 8, 14, 30, 60, 88, 118, 148, 188, 236, 354, 472, 708, 944, 1890, 3778) if pal else NOISE_PERIODS
-        )
+        self.noise_periods = PAL_NOISE_PERIODS if pal else NOISE_PERIODS
         if pal:
             self.QUARTERS_4 = (8313, 16627, 24939, 33253)
             self.QUARTERS_5 = (8313, 16627, 24939, 41565)
