@@ -100,6 +100,12 @@ class Cpu6502Tests(unittest.TestCase):
 
 
 class ApuTests(unittest.TestCase):
+    def test_pal_and_ntsc_use_independent_clocks(self):
+        pal, ntsc = Apu(pal=True), Apu()
+        self.assertEqual(len(pal.render(pal.frame_cycles)), 882)
+        self.assertEqual(len(ntsc.render(ntsc.frame_cycles)), 734)
+        self.assertLess(pal.noise_periods[-1], ntsc.noise_periods[-1])
+
     def test_a_pulse_note_sounds_until_its_length_runs_out(self) -> None:
         apu = Apu()
         for address, value in ((0x4015, 0x01), (0x4000, 0x9F), (0x4002, 0xFD), (0x4003, 0x18)):

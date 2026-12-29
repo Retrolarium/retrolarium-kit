@@ -46,7 +46,7 @@ CHANNEL_NAMES = ("Pulse 1", "Pulse 2", "Triangle", "Noise")
 
 # --- 6502 -------------------------------------------------------------------
 
-C, Z, I, D, B, U, V, N = 1, 2, 4, 8, 16, 32, 64, 128
+C, Z, IRQ_DISABLE, D, B, U, V, N = 1, 2, 4, 8, 16, 32, 64, 128
 _RETURN = 0x0001  # where a call's sentinel RTS lands
 
 _ALU = {0x00: "ORA", 0x20: "AND", 0x40: "EOR", 0x60: "ADC", 0x80: "STA", 0xA0: "LDA", 0xC0: "CMP", 0xE0: "SBC"}
@@ -156,7 +156,7 @@ class Cpu6502:
         self.write = write
         self.a = self.x = self.y = 0
         self.s = 0xFD
-        self.p = I | U
+        self.p = IRQ_DISABLE | U
         self.pc = 0
 
     def _word(self, address: int) -> int:
@@ -333,7 +333,7 @@ class Cpu6502:
             low = self._pull()
             self.pc = self._pull() << 8 | low
         elif name in ("CLC", "SEC", "CLD", "SED", "CLI", "SEI", "CLV"):
-            flag = {"CLC": C, "SEC": C, "CLD": D, "SED": D, "CLI": I, "SEI": I, "CLV": V}[name]
+            flag = {"CLC": C, "SEC": C, "CLD": D, "SED": D, "CLI": IRQ_DISABLE, "SEI": IRQ_DISABLE, "CLV": V}[name]
             self.p = self.p | flag if name.startswith("SE") else self.p & ~flag
         elif name == "NOP":
             pass
@@ -513,7 +513,9 @@ def capture(
 SMB_NOTE_PERIODS = 51
 
 
-def table_choices(table: Table, prg: bytes, periods: int | None = None) -> list[dict[str, int]]:
+def table_choices(
+    table: Table, prg: bytes, periods: int | None = None, *, clock: float = CPU_CLOCK
+) -> list[dict[str, int]]:
     """The values a table byte can take and the pitch each one plays; a note
     table's pitches come from the note period table at CPU address
     `periods` (the profile's note_periods_file_offset)."""
@@ -529,7 +531,7 @@ def table_choices(table: Table, prg: bytes, periods: int | None = None) -> list[
         if low == 0:
             continue
         period = (high & 7) << 8 | low
-        choices.append({"value": value, "pitch": _pitch(0, CPU_CLOCK / (16.0 * (period + 1)))})
+        choices.append({"value": value, "pitch": _pitch(0, clock / (16.0 * (period + 1)))})
     return choices
 
 
@@ -666,8 +668,8 @@ class _Pulse:
             return 0
         return self.envelope.output()
 
-    def frequency(self) -> float:
-        return CPU_CLOCK / (16.0 * (self.timer + 1))
+    def frequency(self, clock: float = CPU_CLOCK) -> float:
+        return clock / (16.0 * (self.timer + 1))
 
 
 class _Triangle:
@@ -708,8 +710,8 @@ class _Triangle:
     def audible(self) -> bool:
         return self.length > 0 and self.linear > 0 and self.timer >= 2
 
-    def frequency(self) -> float:
-        return CPU_CLOCK / (32.0 * (self.timer + 1))
+    def frequency(self, clock: float = CPU_CLOCK) -> float:
+        return clock / (32.0 * (self.timer + 1))
 
 
 class _Noise:
@@ -757,7 +759,15 @@ class Apu:
     QUARTERS_4 = (7457, 14913, 22371, 29829)
     QUARTERS_5 = (7457, 14913, 22371, 37281)
 
-    def __init__(self, sample_rate: int = SAMPLE_RATE) -> None:
+    def __init__(self, sample_rate: int = SAMPLE_RATE, *, pal: bool = False) -> None:
+        self.clock = 1_662_607.0 if pal else CPU_CLOCK
+        self.frame_cycles = self.clock / 50.0070 if pal else FRAME_CYCLES
+        self.noise_periods = (
+            (4, 8, 14, 30, 60, 88, 118, 148, 188, 236, 354, 472, 708, 944, 1890, 3778) if pal else NOISE_PERIODS
+        )
+        if pal:
+            self.QUARTERS_4 = (8313, 16627, 24939, 33253)
+            self.QUARTERS_5 = (8313, 16627, 24939, 41565)
         self.rate = sample_rate
         self.pulses = (_Pulse(True), _Pulse(False))
         self.triangle = _Triangle()
@@ -831,7 +841,7 @@ class Apu:
                 self._quarter()
                 if step in (1, 3):
                     self._half()
-        period = 37282 if self.five_step else 29830
+        period = marks[-1] + 1
         if self.sequence_cycle >= period:
             self.sequence_cycle -= period
             self.step = 0
@@ -846,7 +856,7 @@ class Apu:
             self.heard[channel] = (volume, frequency)
 
     def render(self, cycles: float) -> list[float]:
-        count = int(round(cycles * self.rate / CPU_CLOCK))
+        count = int(round(cycles * self.rate / self.clock))
         per_sample = cycles / max(1, count)
         out = []
         self.heard = [(0, 0.0)] * 4
@@ -856,10 +866,10 @@ class Apu:
             for index, pulse in enumerate(self.pulses):
                 volume = pulse.volume()
                 if volume:
-                    self._hear(index, volume, pulse.frequency())
+                    self._hear(index, volume, pulse.frequency(self.clock))
                 if volume == 0 or index in self.muted:
                     continue
-                dt = min(0.5, pulse.frequency() / self.rate)
+                dt = min(0.5, pulse.frequency(self.clock) / self.rate)
                 duty = DUTIES[pulse.duty]
                 pulse.phase = (pulse.phase + dt) % 1.0
                 level = 1.0 if pulse.phase < duty else 0.0
@@ -867,13 +877,13 @@ class Apu:
                 levels[index] = max(0.0, min(1.0, level)) * volume
             tri = self.triangle
             if tri.audible():
-                self._hear(2, 15, tri.frequency())
-                tri.phase = (tri.phase + tri.frequency() / self.rate) % 1.0
+                self._hear(2, 15, tri.frequency(self.clock))
+                tri.phase = (tri.phase + tri.frequency(self.clock) / self.rate) % 1.0
             if 2 not in self.muted and tri.timer >= 2:
                 levels[2] = TRIANGLE[int(tri.phase * 32) & 31]
             noise = self.noise
             noise.counter += per_sample
-            period = NOISE_PERIODS[noise.period]
+            period = self.noise_periods[noise.period]
             while noise.counter >= period:
                 noise.counter -= period
                 tap = 6 if noise.mode else 1
@@ -941,6 +951,7 @@ def play(
     tables: tuple[Table, ...] = (),
     engine: int | None = None,
     periods: int | None = None,
+    pal: bool = False,
 ) -> dict[str, object]:
     """Runs the effect and returns its per-channel notes and PCM samples;
     notes set from a table byte name it as their source."""
@@ -950,7 +961,7 @@ def play(
     window = prg[plan.bank * 0x8000 : plan.bank * 0x8000 + 0x8000] if len(prg) > 0x4000 else prg * 2
     values = {t.id: list(window[t.address - 0x8000 : t.address - 0x8000 + t.size]) for t in tables}
     sources = _sources(writes, reads, tables, values)
-    apu = Apu()
+    apu = Apu(pal=pal)
     apu.muted = set(muted or ())
     samples: list[float] = []
     states: list[list[tuple[bool, float, int]]] = []
@@ -960,7 +971,7 @@ def play(
     for frame, frame_writes in enumerate(writes):
         for address, value in frame_writes:
             apu.write(address, value)
-        target = (frame + 1) * FRAME_CYCLES
+        target = (frame + 1) * apu.frame_cycles
         samples.extend(apu.render(target - clock))
         clock = target
         state = apu.channel_state()
@@ -973,7 +984,7 @@ def play(
             if frame >= 10 and quiet >= SILENT_TAIL:
                 break
     frames = last_audible + 1
-    keep = int(round(min(len(states), frames + 12) * FRAME_CYCLES * SAMPLE_RATE / CPU_CLOCK))
+    keep = int(round(min(len(states), frames + 12) * apu.frame_cycles * SAMPLE_RATE / apu.clock))
     channels = []
     for index, name in enumerate(CHANNEL_NAMES):
         notes: list[dict[str, int]] = []
@@ -1000,7 +1011,12 @@ def play(
         channels.append({"name": name, "notes": notes})
     used = {n["source"]["table"] for c in channels for n in c["notes"] if "source" in n}  # type: ignore[index]
     described = [
-        {"id": t.id, "kind": t.kind, "values": values[t.id], "choices": table_choices(t, window, periods)}
+        {
+            "id": t.id,
+            "kind": t.kind,
+            "values": values[t.id],
+            "choices": table_choices(t, window, periods, clock=apu.clock),
+        }
         for t in tables
         if t.id in used
     ]
@@ -1030,8 +1046,9 @@ def render_effect(
     tables: tuple[Table, ...] = (),
     engine: int | None = None,
     periods: int | None = None,
+    pal: bool = False,
 ) -> dict[str, object]:
-    result = play(key, prg, muted=muted, tables=tables, engine=engine, periods=periods)
+    result = play(key, prg, muted=muted, tables=tables, engine=engine, periods=periods, pal=pal)
     report: dict[str, object] = {"schema": "retrolarium.sound-effect", "key": key, "frames": result["frames"]}
     if wav is not None:
         wav.parent.mkdir(parents=True, exist_ok=True)

@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Use the cartridge revision to time PAL NES sound effects and noise in Studio
+  previews.
+
 - Track repository profiles in Studio builds, refresh source-only checksums and
   preserve stream boundaries, controller input and MIDI event order.
 
