@@ -71,7 +71,7 @@ def synthetic_image() -> bytes:
     object_stream = bytes((1, 1, 1, 0xFF, 0xFF, 2, 0, 1, 3, 1, 0, 0xFF, 0xFF))
     put_cpu(prg, 0x8200, object_stream + b"\xff" * (0x20 - len(object_stream)))
     put_cpu(prg, 0x8240, bytes((1, 0, 2, 0)))
-    put_cpu(prg, 0x8250, bytes((0, 1, 1, 2, 2)))
+    put_cpu(prg, 0x8250, bytes((0, 1, 2, 3, 4)))
     put_cpu(prg, 0x8260, bytes((0, 1, 1, 1, 1)))
     put_cpu(prg, 0x8300, bytes(range(32)))
     put_cpu(prg, 0x8400, bytes(range(100)))
@@ -377,7 +377,7 @@ class CastleExcellentCodecTests(unittest.TestCase):
         self.assertGreater(report["changed_bytes"], 0)
         prg_start = 16
         self.assertEqual(rebuilt[prg_start + 0x240 : prg_start + 0x244], bytes((1, 0, 1, 0)))
-        self.assertEqual(rebuilt[prg_start + 0x250 : prg_start + 0x255], bytes((0, 1, 1, 2, 2)))
+        self.assertEqual(rebuilt[prg_start + 0x250 : prg_start + 0x255], bytes((0, 1, 2, 3, 4)))
         self.assertEqual(rebuilt[prg_start + 0x260 : prg_start + 0x265], bytes((0, 1, 2, 2, 2)))
 
     def test_runtime_slots_include_all_cell_spawned_platforms(self) -> None:

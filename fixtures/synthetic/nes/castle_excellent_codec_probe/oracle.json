@@ -42,6 +42,6 @@
   ],
   "room_arena_used_bytes": [2, 2],
   "object_stream_used_bytes": 13,
-  "object_state_bytes": 2,
+  "object_state_bytes": 4,
   "mutable_cell_state_bytes": 1
 }

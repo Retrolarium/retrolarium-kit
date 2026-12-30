@@ -2,6 +2,14 @@
 
 ## 0.6.0 — Unreleased
 
+- Keep every Doraemon World 2 orientation when repacking edited screens.
+
+- Verify original ROM identities, recover plain document edits, retain container
+  recipes, and reserve Castle state for empty rooms.
+
+- Use the selected machine's launch plan for movie checks, restore power-on RAM
+  after power cycles, and reject unsupported 50 Hz GMV inputs.
+
 - Use the project region for Movie plans, verify the machine on Resume and honor
   the recorded machine when a check has no explicit override. Keep the playback
   position and earlier checks across power cycles.

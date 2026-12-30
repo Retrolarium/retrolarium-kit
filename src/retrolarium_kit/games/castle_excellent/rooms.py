@@ -727,7 +727,7 @@ def _decode_objects(image: InesImage, resource: ResourceSpec) -> tuple[tuple[Obj
 def _state_offsets(rooms: Sequence[Sequence[object]], capacity: int, kind: str) -> bytes:
     offsets = [0]
     for room in rooms:
-        offsets.append(offsets[-1] + (len(room) + 7) // 8)
+        offsets.append(offsets[-1] + max(1, (len(room) + 7) // 8))
     if offsets[-1] > capacity or offsets[-1] > 0xFF:
         raise CastleExcellentError(f"{kind} state needs {offsets[-1]} bytes, capacity is {capacity}")
     return bytes(offsets)
