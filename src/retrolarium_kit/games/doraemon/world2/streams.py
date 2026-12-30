@@ -241,7 +241,34 @@ def encode_screens(value: Any) -> bytes:
             raise DoraemonWorld2StreamError(f"World 2 selectors {first} and {selector} share a physical alias")
     if screens == original_screens:
         return original
-    encoded = [_encode_screen(screen) for screen in screens]
+    # Keep untouched token streams: canonical equality alone does not preserve
+    # the runtime's other row grouping.
+    from .projection import project_screen
+
+    encoded = []
+    region = original[POINTER_SIZE:]
+    for selector, screen in enumerate(screens):
+        start = int.from_bytes(original[selector * 2 : selector * 2 + 2], "little") - REGION_ADDRESS
+        cursor = start
+        roles = bytearray()
+        for _ in range(ROWS_PER_SCREEN):
+            count = 0
+            while count < MINIMUM_CELLS:
+                token = region[cursor]
+                roles.append(ord("T"))
+                cursor += 1
+                if token >= 0xF1:
+                    roles.append(ord("O"))
+                    cursor += 1
+                    count += (token & 15) + 1
+                elif token == 0xEF:
+                    count = max(count, 16)
+                else:
+                    count += 1
+        if screen == original_screens[selector]:
+            encoded.append(_Screen(region[start:cursor], bytes(roles)))
+        else:
+            encoded.append(_encode_screen(screen))
     packed, offsets = _pack_screens(encoded)
     if len(packed) > REGION_SIZE - 1:
         raise DoraemonWorld2StreamError(f"World 2 repack needs {len(packed) + 1} bytes; capacity is {REGION_SIZE}")
@@ -250,4 +277,9 @@ def encode_screens(value: Any) -> bytes:
     payload = pointers + region
     if _decode_payload(payload) != screens:
         raise DoraemonWorld2StreamError("World 2 repack changed logical screens")
+    rebuilt = {"raw_hex": payload.hex(), "screens": screens}
+    for selector in range(SELECTOR_COUNT):
+        for direction in range(4):
+            if project_screen(value, selector, direction).cells != project_screen(rebuilt, selector, direction).cells:
+                raise DoraemonWorld2StreamError("World 2 edit changes runtime row boundaries; shorten the edited run")
     return payload
