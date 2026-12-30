@@ -101,7 +101,7 @@ def _source_revision(inspection: Mapping[str, Any]):
     return None, None
 
 
-def _revision_machine(inspection: Mapping[str, Any]) -> str | None:
+def project_machine(inspection: Mapping[str, Any]) -> str | None:
     game = source_game(inspection["project"]["profile"])
     if game is not None:
         return game.machine(Path(inspection["project_root"]))
@@ -127,7 +127,7 @@ def studio_launch_plan(
         Path(verification["artifact"]["absolute_path"]),
         platform=inspection["project"]["platform"],
         mame=mame,
-        machine=machine or _revision_machine(inspection),
+        machine=machine or project_machine(inspection),
         attach_window=attach_window,
     )
     plan["operation"] = "retrolarium.studio.launch"
@@ -218,7 +218,7 @@ def studio_alien_soldier_playtest_plan(path: Path, *, mame: Path, stage: int) ->
         Path(verification["artifact"]["absolute_path"]),
         platform="megadrive",
         mame=mame,
-        machine=_revision_machine(inspection),
+        machine=project_machine(inspection),
     )
     plan.update(
         {
@@ -278,7 +278,7 @@ def studio_alien_soldier_demo_plan(
         Path(verification["artifact"]["absolute_path"]),
         platform="megadrive",
         mame=mame,
-        machine=_revision_machine(inspection),
+        machine=project_machine(inspection),
     )
     plan.update(
         {
@@ -1483,7 +1483,7 @@ def launch_studio_smoke(
         platform=inspection["project"]["platform"],
         mame=mame,
         output=(output or root / "build" / "runs"),
-        machine=machine or _revision_machine(inspection),
+        machine=machine or project_machine(inspection),
         seconds=seconds,
         timeout=timeout,
     )

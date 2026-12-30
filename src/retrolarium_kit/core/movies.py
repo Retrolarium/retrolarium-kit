@@ -319,6 +319,11 @@ def run_in_mame(
     ``end`` for the movie's last frame. ``watch`` shows it instead: a window
     with sound at the game's speed and the frame counted in a corner, left
     open at the end until it is closed (``stay`` False: closed at the end)."""
+    from retrolarium_kit.core.project import MAME_MACHINES, configure_mame_paths
+
+    selected = machine if machine is not None else movie.notes.get("machine") or machine_for(movie.platform)
+    if not isinstance(selected, str) or selected not in MAME_MACHINES.get(movie.platform, ()):
+        raise MovieError(f"unsupported {movie.platform} MAME machine: {selected}")
     stay = watch if stay is None else stay
     total = len(movie.frames)
     frames = _resolve_frames(check, total)
@@ -371,7 +376,7 @@ def run_in_mame(
             plugin = ["-pluginspath", f"{mame.parent / 'plugins'};{PLUGINS}", "-plugin", "rlpoweron"]
         command = [
             str(mame),
-            machine or machine_for(movie.platform),
+            selected,
             "-cart",
             str(rom),
             *headless,
@@ -384,8 +389,6 @@ def run_in_mame(
             "-autoboot_script",
             str(LUA),
         ]
-        from retrolarium_kit.core.project import configure_mame_paths
-
         working_directory = configure_mame_paths(mame, command)
         try:
             result = subprocess.run(

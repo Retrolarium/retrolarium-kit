@@ -109,6 +109,48 @@ class MoviePlanTests(unittest.TestCase):
                 plan = self.plan(root, "--project", project)
             self.assertEqual(rom.resolve(), Path(plan["rom"]["path"]))
 
+    def test_resume_uses_normalized_runs_and_checks_the_machine(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            rom = root / "probe.nes"
+            rom.write_bytes(probe_rom())
+            take = root / "take.rlmovie"
+            prepared = root / "playing.rlmovie"
+            text = "# retrolarium movie 1\nplatform nes\nsource mame\nmachine nespal\nframes 610\n---\n10 00 00\n600  01 00\n"
+            take.write_text(text)
+            args = ("--rom", rom, "--movie", take, "--prepared", prepared, "--resume")
+            with self.assertRaisesRegex(MovieError, "different MAME machine"):
+                self.plan(root, *args)
+            self.assertFalse(prepared.exists())
+            self.plan(root, *args, "--machine", "nespal")
+            self.assertEqual(take.read_text(), text)
+            self.assertIn("600 01 00", prepared.read_text())
+            self.assertEqual(len(movies.read_movie(prepared).frames), 610)
+
+    def test_standalone_project_uses_the_playtest_machine(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            rom = root / "original.bin"
+            rom.write_bytes(bytes(256) + b"SEGA" + bytes(252))
+            inspection = {
+                "project_root": str(root),
+                "project": {"platform": "megadrive", "profile": "alien-soldier.v1"},
+            }
+            for machine in ("megadriv", "megadrij"):
+                with (
+                    self.subTest(machine=machine),
+                    patch("retrolarium_kit.studio.project.load_studio_project", return_value=inspection),
+                    patch("retrolarium_kit.studio.create._project_source", return_value=rom),
+                    patch(
+                        "retrolarium_kit.studio.playtest.source_game",
+                        return_value=SimpleNamespace(machine=lambda path: machine),
+                    ),
+                ):
+                    self.assertEqual(self.plan(root, "--project", root / "game.rlj")["plan"]["machine"], machine)
+
     def test_edited_vs_image_uses_the_original_board(self):
         from unittest.mock import patch
         from retrolarium_kit.studio.repository import repository_catalog
@@ -124,6 +166,32 @@ class MoviePlanTests(unittest.TestCase):
 
 
 class RecordingTests(unittest.TestCase):
+    def test_check_machine_overrides_recording_then_platform(self):
+        from unittest.mock import patch
+
+        movie = Movie("nes", [Frame()], "mame", notes={"machine": "nespal"})
+        check = Check((Cell("pad", 16),), ("end",))
+
+        def run(command, *, env, **kwargs):
+            Path(env["RL_MOVIE_OUTPUT"]).write_text("1 pad 00\n")
+
+        with (
+            patch("retrolarium_kit.core.project.configure_mame_paths"),
+            patch("subprocess.run", side_effect=run) as launch,
+        ):
+
+            def play(machine=None):
+                movies.run_in_mame(movie, Path("test.nes"), check, mame=Path("mame"), machine=machine)
+                return launch.call_args.args[0][1]
+
+            self.assertEqual(play(), "nespal")
+            self.assertEqual(play("famicom"), "famicom")
+            movie.notes["machine"] = "genesis"
+            with self.assertRaises(MovieError):
+                play()
+            movie.notes.clear()
+            self.assertEqual(play(), "nes")
+
     def test_pal_recording_duration_uses_its_own_machine(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -312,6 +380,22 @@ class RecordingTests(unittest.TestCase):
     "RETROLARIUM_MAME names the MAME that plays movies",
 )
 class MameTests(unittest.TestCase):
+    def test_power_keeps_earlier_checks_and_continues_on_the_new_machine(self):
+        frames = [Frame(1)] * 90 + [Frame(command="power")] + [Frame(2)] * 90
+        check = Check((Cell("pad", 0x10),), (90, "end"))
+        with tempfile.TemporaryDirectory() as directory:
+            rom = Path(directory) / "probe.nes"
+            rom.write_bytes(probe_rom())
+            snapshot = movies.run_in_mame(
+                Movie("nes", frames, "mame"),
+                rom,
+                check,
+                mame=Path(shutil.which(os.environ["RETROLARIUM_MAME"])),
+                timeout=60,
+            )
+        self.assertEqual(int(snapshot["90"]["pad"], 16), reversed_bits(1))
+        self.assertEqual(int(snapshot["end"]["pad"], 16), reversed_bits(2))
+
     def test_a_pad_reaches_the_game_on_the_frame_the_recording_says(self) -> None:
         frames = [Frame()] * 60 + [Frame(0x01)] * 30 + [Frame(0x82)] * 30
         check = Check((Cell("pad", 0x10), Cell("frames", 0x11)), (60, 61, 90, 91, "end"))

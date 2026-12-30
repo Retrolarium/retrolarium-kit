@@ -165,11 +165,13 @@ def command_plan(args: argparse.Namespace) -> None:
         folder = descriptor.root / "movies"
     elif args.project is not None:
         from retrolarium_kit.studio.create import _project_source
+        from retrolarium_kit.studio.playtest import project_machine
         from retrolarium_kit.studio.project import load_studio_project
 
         inspection = load_studio_project(args.project, verify_rebuilt=False)
         platform = inspection["project"]["platform"]
         rom = _project_source(inspection)
+        machine = machine or project_machine(inspection)
     else:
         rom = args.rom
         platform = args.platform or _platform_of(rom)
@@ -201,6 +203,9 @@ def command_plan(args: argparse.Namespace) -> None:
         if args.resume:
             if movie.platform != platform or movie.source.split(" ")[0] != "mame" or movie.offset:
                 raise movies.MovieError("This recording cannot be resumed on the selected platform")
+            recorded_machine = movie.notes.get("machine", "").strip()
+            if recorded_machine and recorded_machine != plan["machine"]:
+                raise movies.MovieError("This recording belongs to a different MAME machine")
             recorded = movie.notes.get("rom", "").strip().lower()
             if recorded and recorded != rom_sha1:
                 raise movies.MovieError(

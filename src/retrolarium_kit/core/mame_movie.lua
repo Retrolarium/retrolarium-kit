@@ -83,7 +83,15 @@ local function space(name)
     return found
 end
 
-local results = {}
+-- A hard reset starts a new machine and runs this script again in the
+-- same Lua state. Keep only the playback cursor, pads and completed reads.
+local resume = _G.rl_movie_power
+_G.rl_movie_power = nil
+if resume and resume.output ~= output_path then
+    resume = nil
+end
+local results = resume and resume.results or {}
+local resetting = false
 local function take(frame)
     for _, item in ipairs(reads[frame] or {}) do
         local memory = space(item[1])
@@ -125,7 +133,12 @@ end
 
 local idle = offset
 local frame = 0 -- frames of the movie applied so far
-local first_of_run = true
+local function apply_pads(run)
+    set_pad(1, run[2])
+    if next(pads[2]) ~= nil then
+        set_pad(2, run[3])
+    end
+end
 
 local function apply_next()
     if frame >= total then
@@ -136,20 +149,33 @@ local function apply_next()
     if run[4] == 1 then
         machine:soft_reset()
     elseif run[4] == 2 then
+        -- frame_input already advanced the cursor. Apply this frame's
+        -- buttons on the new machine, without issuing power a second time.
+        resetting = true
+        _G.rl_movie_power = {
+            output = output_path,
+            results = results,
+            frame = frame,
+            run = run,
+            index = run_index,
+            left = run_left,
+        }
         machine:hard_reset()
+        return
     end
-    set_pad(1, run[2])
-    if next(pads[2]) ~= nil then
-        set_pad(2, run[3])
-    end
+    apply_pads(run)
 end
 
-if idle == 0 then
+if resume then
+    idle = 0
+    frame, run_index, run_left = resume.frame, resume.index, resume.left
+    apply_pads(resume.run)
+elseif idle == 0 then
     apply_next()
 end
 
 local function step()
-    if done then
+    if done or resetting then
         return
     end
     if idle > 0 then
@@ -177,6 +203,9 @@ if os.getenv("RL_MOVIE_DRAW") == "1" then
     end
     if screen ~= nil then
         emu.register_frame_done(function()
+            if resetting then
+                return
+            end
             screen:draw_text("left", screen.height - 9, string.format("%d/%d", frame, total), 0xffffffff, 0xc0000000)
         end)
     end
@@ -184,7 +213,10 @@ end
 
 -- An error inside the notifier would only be logged while MAME runs on, so
 -- report it in the output file and stop.
-frame_subscription = emu.add_machine_frame_notifier(function()
+if _G.rl_movie_subscription then
+    _G.rl_movie_subscription:unsubscribe()
+end
+_G.rl_movie_subscription = emu.add_machine_frame_notifier(function()
     local ok, problem = pcall(step)
     if not ok then
         local file = io.open(output_path .. ".error", "w")

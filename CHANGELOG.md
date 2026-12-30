@@ -2,6 +2,10 @@
 
 ## 0.6.0 — Unreleased
 
+- Use the project region for Movie plans, verify the machine on Resume and honor
+  the recorded machine when a check has no explicit override. Keep the playback
+  position and earlier checks across power cycles.
+
 - Track the selected game profile in standalone preset builds and rebuild
   cleaned disassemblies before exporting IPS patches.
 
