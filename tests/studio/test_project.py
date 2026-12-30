@@ -377,6 +377,68 @@ class StudioProjectTests(unittest.TestCase):
                     verify.assert_called_once()
                     self.assertEqual("current", verify_studio_project(project)["status"])
 
+    def test_binary_preset_tracks_local_profile_and_exports_after_clean(self):
+        import argparse
+        import hashlib
+        from helpers import HONKEYPONG_PROFILE, nrom16_image
+        from retrolarium_kit.cli.studio import command_studio_patch
+        from retrolarium_kit.core import game_profiles
+        from retrolarium_kit.studio.project import verify_studio_project
+
+        with (
+            tempfile.TemporaryDirectory() as temporary,
+            patch.dict(game_profiles._OPENED),
+            patch.dict(game_profiles._PROFILE_FILES),
+        ):
+            root = Path(temporary)
+            profile = root / game_profiles.PROFILE_PATH
+            profile.parent.mkdir()
+            data = nrom16_image()
+            sha = hashlib.sha256(data).hexdigest()
+            config = json.loads(HONKEYPONG_PROFILE.read_text())
+            config["revisions"][0].update(sha256=sha, sha1=hashlib.sha1(data).hexdigest(), size=len(data))
+            profile.write_text(json.dumps(config))
+            project = root / "game.rlj"
+            source = root / "disassembly.json"
+            value = manifest()
+            value["input"].update(sha256=sha, size=len(data))
+            source.write_text(json.dumps(value))
+            artifact = root / "rebuilt.nes"
+            with patched_manifest(value):
+                create_studio_project(
+                    source,
+                    project,
+                    project_id="game",
+                    name="Game",
+                    profile="honkeypong.v1",
+                    source_mode="binary-profile",
+                )
+
+            def load(path, *, verify_rebuilt=True):
+                self.assertTrue(artifact.exists() or not verify_rebuilt)
+                return value
+
+            def assemble(*args, **kwargs):
+                artifact.write_bytes(data)
+                return {"artifact": {"path": artifact.name}}
+
+            with (
+                patch("retrolarium_kit.studio.project.load_disassembly_manifest", side_effect=load),
+                patch("retrolarium_kit.studio.project.build_project", side_effect=assemble),
+                patch("retrolarium_kit.studio.create.build_project", side_effect=assemble),
+                patch("retrolarium_kit.studio.project.verify_project", return_value={"status": "exact"}),
+                patch("retrolarium_kit.cli.studio.print_json"),
+            ):
+                output = root / "change.ips"
+                command_studio_patch(argparse.Namespace(project=project, output=output, flicky_level_writer=None))
+                self.assertEqual(output.read_bytes(), b"PATCHEOF")
+                self.assertEqual(verify_studio_project(project)["status"], "current")
+                config["name"] = "Changed"
+                profile.write_text(json.dumps(config))
+                self.assertIn("profile", verify_studio_project(project)["differences"])
+                profile.unlink()
+                self.assertIn("profile", verify_studio_project(project)["differences"])
+
     def test_create_emits_a_minimal_code_workspace(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

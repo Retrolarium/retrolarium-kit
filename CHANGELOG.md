@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Track the selected game profile in standalone preset builds and rebuild
+  cleaned disassemblies before exporting IPS patches.
+
 - Use the recorded MAME machine for PAL movie durations and match older
   recordings to the active image.
 

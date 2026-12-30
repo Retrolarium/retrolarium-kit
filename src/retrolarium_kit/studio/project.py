@@ -29,7 +29,7 @@ from retrolarium_core.fds import FdsError, parse_fds_side
 from retrolarium_core.ines import InesError, load_ines, parse_ines_prefix
 from retrolarium_core.megadrive import load_megadrive
 from retrolarium_kit.core.project import build_project, sha256_file, verify_project, write_document
-from retrolarium_kit.core.game_profiles import PROFILE_PATH, repository_profile
+from retrolarium_kit.core.game_profiles import PROFILE_PATH, opened_profile_path, repository_profile
 from retrolarium_core.snes import load_snes
 from retrolarium_kit.studio.source_games import MODES as SOURCE_GAME_MODES, SourceGame, source_game
 
@@ -538,6 +538,7 @@ def _inspect_project(project_file: Path, source: Mapping[str, Any], *, verify_re
     built_from_source = normalized_metadata["source_mode"] in SOURCE_GAME_MODES
     rom_mode = normalized_metadata["source_mode"] == "rom"
     boundary: Path | None = None
+    profile_path: Path | None = None
     if rom_mode:
         source_key = "rom"
         _check_keys(source_table, "source", {"rom", "sha256", "repository"}, {"rom", "sha256", "repository"})
@@ -599,6 +600,19 @@ def _inspect_project(project_file: Path, source: Mapping[str, Any], *, verify_re
             )
         if _input_field(manifest, "sha256") != source_sha256:
             raise _error("source.sha256", "does not match the disassembly manifest input")
+
+    if normalized_metadata["source_mode"] == "binary-profile":
+        reference = normalized_metadata["profile"]
+        local = root / PROFILE_PATH
+        profile_path = local if local.is_file() else opened_profile_path(reference.rpartition(".v")[0])
+        if profile_path is not None:
+            profile_hash = sha256_file(profile_path) if profile_path.is_file() else None
+            if profile_hash is not None:
+                # A preset owns its profile even if the caller opened another
+                # repository for this game earlier in the same process.
+                profile = repository_profile(profile_path.parent.parent)
+                if profile is None or f"{profile.game_id}.v{profile.profile_version}" != reference:
+                    raise _error("project.profile", "does not match the selected game profile")
 
     workspace = _mapping(source["workspace"], "workspace")
     _check_keys(
@@ -728,7 +742,7 @@ def _inspect_project(project_file: Path, source: Mapping[str, Any], *, verify_re
             source_key + "_path": str(source_path),
             "sha256": source_sha256,
             "schema": manifest_schema,
-            **({"profile_path": str(profile_path), "profile_sha256": profile_hash} if rom_mode else {}),
+            **({"profile_path": str(profile_path), "profile_sha256": profile_hash} if profile_path is not None else {}),
         },
         "workspace": {
             "layout": layout,
@@ -897,6 +911,12 @@ def build_studio_project(
     # one must still pass verify_project before we apply any edits.
     inspection = load_studio_project(path, verify_rebuilt=False)
     _require_declared_operation(inspection, "build")
+    if (
+        inspection["project"]["source_mode"] == "binary-profile"
+        and "profile_path" in inspection["source"]
+        and not inspection["source"]["profile_sha256"]
+    ):
+        raise StudioProjectError("The selected game profile is missing")
     game = _source_game(inspection)
     if game is not None:
         # Source builders validate their staging copy; avoid applying every writer twice.

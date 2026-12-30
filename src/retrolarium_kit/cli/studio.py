@@ -202,7 +202,8 @@ def command_studio_patch(args: argparse.Namespace) -> None:
     if as_is is not None:
         original_path, edited_path = as_is
     else:
-        inspection = load_studio_project(args.project)
+        # Patch builds a fresh image below, including after a clean.
+        inspection = load_studio_project(args.project, verify_rebuilt=False)
         root = Path(inspection["project_root"])
         protect(*(Path(tab["document_path"]) for tab in inspection["workspace"]["tabs"] if tab["document_path"]))
         source = inspection["source"]

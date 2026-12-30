@@ -205,6 +205,11 @@ def opened_profile_paths() -> tuple[Path, ...]:
     return tuple(path for game, path in _PROFILE_FILES.items() if game in _OPENED)
 
 
+def opened_profile_path(game_id: str) -> Path | None:
+    """The file backing the selected game, if supplied by a repository."""
+    return _PROFILE_FILES.get(game_id) if game_id in _OPENED else None
+
+
 def repository_profile(root: Path) -> GameProfile | None:
     """The profile a game repository keeps, now usable by its game id;
     None when the repository keeps none."""
