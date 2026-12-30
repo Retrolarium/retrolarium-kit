@@ -1,0 +1,74 @@
+{
+  "schema": "retrolarium.test-integrations",
+  "schema_version": 1,
+  "groups": {
+    "game-data": {
+      "description": "Explicit RETROLARIUM_GAME_SOURCES and local ROMs/builds/traces; Castle physics also needs RETROLARIUM_CASTLE_PHYSICS_ROMS.",
+      "tests": [
+        "games.alien_soldier.test_source.*",
+        "games.castle_excellent.test_castle_routes.OriginalDoorAndCastleTests.*",
+        "games.castle_excellent.test_codecs.CastleExcellentCodecTests.test_packaged_profile_has_both_known_revisions",
+        "games.castle_excellent.test_mechanisms.OriginalMechanismTests.*",
+        "games.castle_excellent.test_reachability.OriginalMechanicsTests.*",
+        "games.doraemon.test_demo.*",
+        "games.doraemon.test_music.*",
+        "games.doraemon.test_profile.*",
+        "games.doraemon.test_rom_tables.*",
+        "games.doraemon.test_tables.*",
+        "games.flicky.test_sound_source.FlickySoundBanksTests.*",
+        "games.flicky.test_sound_trace.*",
+        "games.flicky.test_source_refresh.*",
+        "games.flicky.test_title_layout.*",
+        "games.pacman.test_maze.PacmanMazeRomTests.*",
+        "games.pacman.test_maze.PacmanMazeTests.test_packaged_profile_has_verified_compatible_revisions",
+        "games.pacman.test_rounds.RoundTableTests.*",
+        "games.smb.test_apu.SmbApuTests.test_packaged_profile_drives_regional_preview_timing",
+        "games.smb.test_level.SmbLevelTests.test_packaged_ju_profile_exposes_all_open_source_streams",
+        "games.smb.test_sfx_tables.SmbSfxTableTests.test_an_edited_byte_lands_in_place",
+        "games.smb.test_sfx_tables.SmbSfxTableTests.test_every_revision_decodes_its_tables",
+        "games.smb.test_world.SmbWorldTests.test_packaged_profile_matches_verified_ju_and_pal_identities",
+        "games.smb.test_world.SmbWorldTests.test_profile_catalog_does_not_depend_on_earlier_tests",
+        "games.smb.test_world.SmbWorldTests.test_profile_catalog_resolves_each_revision_override",
+        "games.smb.test_world.SmbWorldTests.test_revision_matrix_routes_level_banks_and_palette_models",
+        "games.smb.test_world.SmbWorldTests.test_split_course_bank_spans_match_declared_capacities",
+        "games.solomon.test_animations.SolomonAnimationTests.test_packaged_regions_and_adapter_are_registered",
+        "games.solomon.test_japan.*",
+        "platforms.nes.test_profile_tables.ProfileTablesTests.test_a_revision_not_built_is_named",
+        "platforms.nes.test_profile_tables.ProfileTablesTests.test_no_silent_skip_for_selected_revision",
+        "platforms.nes.test_profile_tables.ProfileTablesTests.test_the_check_finds_a_table_the_profile_misplaces",
+        "platforms.nes.test_sound_effects.RomEffectTests.test_castle_excellent_effects_sound",
+        "platforms.nes.test_sound_effects.RomEffectTests.test_doraemon_triangle_descent_retriggers_every_frame",
+        "platforms.nes.test_sound_effects.RomEffectTests.test_smb_coin_and_extra_life",
+        "platforms.nes.test_sound_effects.RomEffectTests.test_smb_notes_name_their_table_bytes",
+        "platforms.nes.test_visuals.NesVisualTests.test_packaged_smb_profile_declares_exact_ju_visual_layout",
+        "studio.test_operations.StudioOperationTests.test_castle_excellent_point_playtest_prepares_isolated_room_preview",
+        "studio.test_operations.StudioOperationTests.test_solomon_point_playtest_uses_profile_hooks_without_rom_patch",
+        "studio.test_project.StudioProjectTests.test_smb_revision_matrix_creates_only_supported_editor_tabs",
+        "studio.test_repository.DescriptorTests.*",
+        "studio.test_repository.FlickyDescriptorTests.*",
+        "studio.test_repository.ReleaseManifestTests.*",
+        "studio.test_repository.RepositoryProfileTests.*"
+      ]
+    },
+    "assemblers": {
+      "description": "Kit assembler payloads built for this host.",
+      "tests": [
+        "core.test_build_toolchains.BuildToolchainTests.test_built_payloads_pass_every_hash_on_this_host",
+        "core.test_build_toolchains.BuildToolchainTests.test_materializes_verified_commands_and_as_environment",
+        "core.test_build_toolchains.BuildToolchainTests.test_unknown_suite_and_command_are_rejected",
+        "core.test_build_toolchains.BuildToolchainTests.test_windows_compilers_report_pinned_versions",
+        "core.test_build_toolchains.BuildToolchainTests.test_nes_suite_builds_a_binary",
+        "core.test_build_toolchains.BuildToolchainTests.test_megadrive_suite_builds_a_binary"
+      ],
+      "platform_skips": ["bundled PE smoke runs on Windows"]
+    },
+    "mame": {
+      "description": "RETROLARIUM_MAME points to an installed MAME; inputs are synthetic.",
+      "tests": ["core.test_movies.MameTests.*"]
+    },
+    "repository-guards": {
+      "description": "GitHub-only repository/history guards with explicit STOPWORDS_LIST or RETROLARIUM_STOPWORDS.",
+      "tests": ["test_game_names.StopWordsTests.*"]
+    }
+  }
+}

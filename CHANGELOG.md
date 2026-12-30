@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Separate private game data, built assemblers and MAME checks into explicit
+  integration groups; do not discover sibling game repositories automatically.
+
 - Reject nonpositive movie stop frames and compare hexadecimal snapshots
   independently of their whitespace.
 

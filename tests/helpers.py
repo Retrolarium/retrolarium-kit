@@ -91,21 +91,16 @@ def patched_manifest(value):
 def game_repository(name: str) -> Path:
     """A game repository (smb1_src, ...) for the tests that read its data.
 
-    RETROLARIUM_GAME_SOURCES names the folder holding them; otherwise a
-    retrolariumlab (or older oranguthang) folder holding that game beside one
-    of the folders above the kit is used. The path may not exist: the tests
-    that need it skip, or fail when RETROLARIUM_REQUIRE_GAMES is set.
+    RETROLARIUM_GAME_SOURCES must explicitly name the folder holding them.
+    No ancestor or neighbouring checkout is searched. Missing inputs skip
+    inside unittest and fail the explicit integration runner.
     """
     import os
 
     configured = os.environ.get("RETROLARIUM_GAME_SOURCES")
     if configured:
         return Path(configured) / name
-    for folder in Path(__file__).resolve().parents[1:]:
-        for sibling in ("retrolariumlab", "oranguthang"):
-            candidate = folder.parent / sibling / name
-            if candidate.is_dir():
-                return candidate
+
     return Path(__file__).resolve().parents[1] / "game-repositories-not-found" / name
 
 

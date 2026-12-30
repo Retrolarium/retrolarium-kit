@@ -67,6 +67,7 @@ jobs:
         run: |
           import subprocess, sys
           subprocess.run([sys.executable, "tools/test.py", "--suite", "python"], check=True)
+          subprocess.run([sys.executable, "tools/test.py", "--suite", "integration", "--group", "assemblers"], check=True)
       - name: Assemble reference images on Ubuntu 22.04
         shell: bash
         run: |
@@ -114,3 +115,6 @@ jobs:
           import subprocess, sys
           subprocess.run([sys.executable, "tools/document_rom_revisions.py", "--check"], check=True)
           subprocess.run([sys.executable, "tools/test.py", "--suite", "checks", "--format"], check=True)
+          import os
+          if os.environ.get("STOPWORDS_LIST"):
+              subprocess.run([sys.executable, "tools/test.py", "--suite", "integration", "--group", "repository-guards"], check=True)
