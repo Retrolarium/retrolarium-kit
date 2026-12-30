@@ -136,7 +136,7 @@ def _play(
                 time.sleep(0.5)
                 whole = True
             if not whole:
-                if process.poll() is not None and not path.is_file():
+                if process.poll() is not None:
                     raise capture.CaptureError(f"Gens wrote no state for frame {frame}")
                 time.sleep(0.05)
                 continue

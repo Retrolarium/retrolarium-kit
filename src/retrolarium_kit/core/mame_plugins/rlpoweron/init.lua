@@ -26,12 +26,12 @@ function plugin.startplugin()
     for pair in fill:gmatch("%x%x") do
         bytes[#bytes + 1] = tonumber(pair, 16)
     end
-    local filled = false
+    local filled_machine = nil
     subscription = emu.add_machine_reset_notifier(function()
-        if filled then
+        if filled_machine == manager.machine then
             return
         end
-        filled = true
+        filled_machine = manager.machine
         local space = manager.machine.devices[":maincpu"].spaces["program"]
         for address = 0, size - 1 do
             space:write_u8(address, bytes[address % #bytes + 1])

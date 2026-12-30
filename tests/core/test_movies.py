@@ -166,6 +166,16 @@ class MoviePlanTests(unittest.TestCase):
 
 
 class RecordingTests(unittest.TestCase):
+    def test_gmv_50hz_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pal.gmv"
+            data = bytearray(64)
+            data[:14] = b"Gens Movie TEST"
+            data[0x16] = 0x80
+            path.write_bytes(data)
+            with self.assertRaisesRegex(MovieError, "50 Hz"):
+                movies.read_gmv(path)
+
     def test_check_machine_overrides_recording_then_platform(self):
         from unittest.mock import patch
 
@@ -176,7 +186,13 @@ class RecordingTests(unittest.TestCase):
             Path(env["RL_MOVIE_OUTPUT"]).write_text("1 pad 00\n")
 
         with (
-            patch("retrolarium_kit.core.project.configure_mame_paths"),
+            patch(
+                "retrolarium_kit.core.project.launch_image_plan",
+                side_effect=lambda rom, **kw: {
+                    "arguments": [kw["machine"], "-cart", str(rom)],
+                    "working_directory": ".",
+                },
+            ),
             patch("subprocess.run", side_effect=run) as launch,
         ):
 

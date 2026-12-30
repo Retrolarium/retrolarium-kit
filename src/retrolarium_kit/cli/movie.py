@@ -200,6 +200,8 @@ def command_plan(args: argparse.Namespace) -> None:
         _separate_output(args.movie, args.prepared)
         _separate_output(Path(rom), args.prepared)
         movie = movies.read_movie(args.movie)
+        if movie.platform != platform:
+            raise movies.MovieError("This recording belongs to a different platform")
         if args.resume:
             if movie.platform != platform or movie.source.split(" ")[0] != "mame" or movie.offset:
                 raise movies.MovieError("This recording cannot be resumed on the selected platform")

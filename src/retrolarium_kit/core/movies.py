@@ -156,6 +156,10 @@ def read_gmv(path: Path) -> Movie:
         raise MovieError(f"{path}: a 6-button pad one is not supported")
     if data[0x15:0x16] == b"6":
         raise MovieError(f"{path}: a 6-button pad two is not supported")
+    if len(data) < 64:
+        raise MovieError(f"{path}: incomplete Gens movie header")
+    if data[0x16] & 0x80:
+        raise MovieError(f"{path}: 50 Hz Gens movies are not supported")
     body = data[64:]
     if len(body) % 3:
         raise MovieError(f"{path}: the frame data is not a whole number of frames")
@@ -374,22 +378,23 @@ def run_in_mame(
         if fill:
             environment.update(RL_MOVIE_RAM_FILL=fill[0], RL_MOVIE_RAM_SIZE=str(fill[1]))
             plugin = ["-pluginspath", f"{mame.parent / 'plugins'};{PLUGINS}", "-plugin", "rlpoweron"]
+        from retrolarium_kit.core.project import launch_image_plan, ProjectError
+
+        try:
+            plan = launch_image_plan(rom, platform=movie.platform, mame=mame, machine=selected, interactive=False)
+        except ProjectError as exc:
+            raise MovieError(str(exc)) from exc
         command = [
             str(mame),
-            selected,
-            "-cart",
-            str(rom),
+            *plan["arguments"],
             *headless,
             *plugin,
-            "-skip_gameinfo",
-            "-nomouse",
-            "-window",
             "-autoboot_delay",
             "0",
             "-autoboot_script",
             str(LUA),
         ]
-        working_directory = configure_mame_paths(mame, command)
+        working_directory = plan["working_directory"]
         try:
             result = subprocess.run(
                 command,

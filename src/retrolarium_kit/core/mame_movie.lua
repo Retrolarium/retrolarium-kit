@@ -60,6 +60,35 @@ for tag, port in pairs(machine.ioport.ports) do
         end
     end
 end
+-- Arcade Vs. drivers use cabinet ports instead of :ctrlN: joypads.
+if next(pads[1]) == nil then
+    local bits = {
+        BUTTON1 = 1,
+        BUTTON2 = 2,
+        SELECT = 4,
+        START = 8,
+        JOYSTICK_UP = 16,
+        JOYSTICK_DOWN = 32,
+        JOYSTICK_LEFT = 64,
+        JOYSTICK_RIGHT = 128,
+    }
+    for _, port in pairs(machine.ioport.ports) do
+        for _, field in pairs(port.fields) do
+            local token = machine.ioport:type_to_token(field.type, field.player)
+            local player, control = token:match("^P([12])_(.+)$")
+            if not player then
+                player = token:match("^START([12])$")
+                if player then
+                    control = "START"
+                end
+            end
+            local index = tonumber(player)
+            if index and bits[control] then
+                pads[index][bits[control]] = field
+            end
+        end
+    end
+end
 if next(pads[1]) == nil then
     error("no controller one on this machine")
 end
