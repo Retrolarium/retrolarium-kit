@@ -132,7 +132,21 @@ def classify_mame_failure(stderr: str) -> tuple[str, dict[str, Any] | None]:
 
 
 def _operation_argv(operation: dict[str, Any]) -> list[str]:
-    argv = operation.get("argv", ["make", "all"])
+    argv = operation.get("argv")
+    if argv is None and operation.get("recipe") == "asl-p2bin-v1":
+        import shlex
+
+        source = shlex.quote(operation["source"])
+        obj = shlex.quote(operation["object"])
+        output = shlex.quote(Path(operation["output"]).relative_to(operation["project_directory"]).as_posix())
+        directory = shlex.quote(str(Path(operation["object"]).parent))
+        argv = [
+            "sh",
+            "-c",
+            f"mkdir -p {directory} && asl -xx -n -q -A -U -i . -o {obj} {source} && p2bin {obj} {output} -p=FF",
+        ]
+    if argv is None:
+        argv = ["make", "all"]
     if not isinstance(argv, list) or not argv or any(not isinstance(value, str) or not value for value in argv):
         raise ProjectError("build operation argv must be a non-empty string array")
     return argv
