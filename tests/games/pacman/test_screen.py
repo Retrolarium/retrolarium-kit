@@ -68,6 +68,22 @@ def fixture() -> bytes:
 
 
 class PacmanScreenTests(unittest.TestCase):
+    def test_fixed_packets_reject_early_terminators(self):
+        for key, raw, start in (
+            ("menu_prompt", [0x20, 0x00, 65, 66, 0xFF], 2),
+            ("pause_tiles", [0x20, 0x00, 65, 66, 67, 0xFF] * 2, 8),
+        ):
+            config = parameters()
+            config["fixed_blocks"] = [{"key": key, "label": key, "file_offset": 70, "size": len(raw)}]
+            config["text_fields"] = []
+            source = bytearray(fixture())
+            source[70 : 70 + len(raw)] = bytes(raw)
+            document = decode_screen_collection(bytes(source), config)
+            encode_screen_collection(document, config)
+            document["fixed_blocks"][key][start] = 0xFF
+            with self.assertRaises(PacmanScreenError):
+                encode_screen_collection(document, config)
+
     def test_decode_encode_round_trip_and_text_views(self) -> None:
         source = fixture()
         config = parameters()

@@ -2,6 +2,8 @@
 
 ## 0.6.0 — Unreleased
 
+- Reject early terminators in Pac-Man menu and pause screen payloads.
+
 - Keep every Doraemon World 2 orientation when repacking edited screens.
 
 - Verify original ROM identities, recover plain document edits, retain container

@@ -450,11 +450,11 @@ def validate_screen_collection(document: Mapping[str, object], parameters: Mappi
         _bytes(fixed.get(item["key"]), item["key"], item["size"])
     if "menu_prompt" in fixed:
         menu = fixed["menu_prompt"]
-        if len(menu) < 3 or not 0x2000 <= (menu[0] << 8 | menu[1]) <= 0x3FFF or menu[-1] != 0xFF:
+        if len(menu) < 3 or not 0x2000 <= (menu[0] << 8 | menu[1]) <= 0x3FFF or menu[-1] != 0xFF or 0xFF in menu[2:-1]:
             raise PacmanScreenError("menu_prompt must retain a PPU address and terminator")
     if "pause_tiles" in fixed:
         pause = fixed["pause_tiles"]
-        if len(pause) != 12 or pause[5] != 0xFF or pause[11] != 0xFF:
+        if len(pause) != 12 or pause[5] != 0xFF or pause[11] != 0xFF or 0xFF in pause[2:5] or 0xFF in pause[8:11]:
             raise PacmanScreenError("pause_tiles packets must retain their terminators")
     visual = _mapping(document.get("intermission_visual"), "intermission_visual")
     if set(visual) != {item["key"] for item in layout["intermission_visual"]}:
