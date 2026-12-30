@@ -315,7 +315,10 @@ def _refresh_document(edited: Path, pristine: Path, original: Path) -> bytes | N
     if all(isinstance(item, dict) and isinstance(item.get("resources"), list) for item in (document, fresh)):
         if merge_bundle(document, fresh, original):
             return (json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-    elif not original.is_file() or previous != fresh:
+    elif not original.is_file():
+        if not isinstance(document, dict) or not isinstance(fresh, dict) or document.keys() != fresh.keys():
+            raise GameRepositoryError(f"cannot update edited document {edited}: incompatible profile")
+    elif previous != fresh:
         raise GameRepositoryError(f"cannot update edited document {edited}: incompatible profile")
     return None
 

@@ -490,6 +490,9 @@ def rom_as_is(path: Path) -> tuple[Path, Path] | None:
         if relative.is_absolute() or ":" in str(relative) or not resolved.is_relative_to(root):
             raise _error(f"source.{key}", "must name a file in the project's folder")
         files.append(resolved)
+    expected = table.get("sha256")
+    if not isinstance(expected, str) or sha256_file(files[0]) != expected.lower():
+        raise _error("source.sha256", "original ROM does not match the project identity")
     return files[0], files[1]
 
 

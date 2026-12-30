@@ -85,6 +85,28 @@ codec = "nes.chr-2bpp.v1"
 capabilities = ["pixel-paint"]"""
 
 
+class OriginalIdentityTests(unittest.TestCase):
+    def test_patch_refuses_modified_original(self):
+        import hashlib
+        from retrolarium_kit.studio.project import rom_as_is
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            original = b"synthetic cartridge"
+            (root / "original.bin").write_bytes(original)
+            (root / "edited.bin").write_bytes(original + b"edit")
+            project = root / "game.rlj"
+            project.write_text(
+                '[project]\nprofile="rom.v1"\n[source]\noriginal="original.bin"\nrom="edited.bin"\nsha256="'
+                + hashlib.sha256(original).hexdigest()
+                + '"\n'
+            )
+            self.assertIsNotNone(rom_as_is(project))
+            (root / "original.bin").write_bytes(original[:4])
+            with self.assertRaisesRegex(StudioProjectError, "identity"):
+                rom_as_is(project)
+
+
 class StudioProjectTests(unittest.TestCase):
     def load(self, path: Path) -> dict[str, object]:
         with patch(
