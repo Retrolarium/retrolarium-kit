@@ -37,13 +37,15 @@ def _play(
 ) -> tuple[Path, dict, dict, object]:
     from retrolarium_kit.core import movies
 
+    stop_at = getattr(args, "stop_at", None)
+    if stop_at is not None and stop_at <= 0:
+        raise movies.MovieError("--stop-at must be a positive frame number")
     spec_path = check_path.resolve()
     spec, check = movies.load_check(spec_path)
     movie = movies.read_movie(spec_path.parent / spec["movie"])
     # The movie's own offset (the one the Studio plays it with) and the
     # check's on top of it.
     movie.offset += spec.get("offset", 0)
-    stop_at = getattr(args, "stop_at", None)
     if not golden:
         movies.require_checkpoints(check, len(movie.frames), spec.get("expected", {}), stop_at)
     if stop_at:

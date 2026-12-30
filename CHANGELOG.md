@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Reject nonpositive movie stop frames and compare hexadecimal snapshots
+  independently of their whitespace.
+
 - Report invalid Flicky workspace documents as ordinary Kit errors.
 
 - Reject early terminators in Pac-Man menu and pause screen payloads.

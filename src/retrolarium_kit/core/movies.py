@@ -503,7 +503,7 @@ def compare(
     for label, values in expected.items():
         for name, value in values.items():
             got = actual.get(label, {}).get(name)
-            if got is not None and got.lower() == value.lower():
+            if got is not None and bytes.fromhex(got) == bytes.fromhex(value):
                 continue
             cell = by_name.get(name)
             if (

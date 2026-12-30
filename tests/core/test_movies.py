@@ -56,6 +56,18 @@ def reversed_bits(value: int) -> int:
 
 
 class MoviePlanTests(unittest.TestCase):
+    def test_snapshot_hex_whitespace_is_not_a_difference(self):
+        self.assertEqual(movies.compare({"1": {"ram": "0A 1b"}}, {"1": {"ram": "0a1B"}}), [])
+        self.assertEqual(len(movies.compare({"1": {"ram": "0A 1b"}}, {"1": {"ram": "0a1c"}})), 1)
+
+    def test_zero_stop_frame_is_rejected_before_loading_or_playing(self):
+        from argparse import Namespace
+        from retrolarium_kit.cli.movie import _play
+
+        for stop_at in (0, -1):
+            with self.assertRaisesRegex(MovieError, "positive frame"):
+                _play(Namespace(stop_at=stop_at), Path("not-read.json"))
+
     def plan(self, root, *arguments):
         import contextlib
         import io
