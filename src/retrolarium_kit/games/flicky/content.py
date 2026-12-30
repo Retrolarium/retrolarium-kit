@@ -378,19 +378,16 @@ def validate_flicky_source_snapshot(project_root: Path) -> dict[str, str]:
     for relative in WORKSPACE_FILES.values():
         if not (source / relative).is_file():
             raise FlickyContentError(f"Flicky workspace missing {relative}")
-    sequences = json.loads((source / WORKSPACE_FILES["graphics_sequences"]).read_text(encoding="utf-8"))
-    validate_bonus_motion(sequences, source)
-    levels = json.loads((source / WORKSPACE_FILES["level_layouts"]).read_text(encoding="utf-8"))
-    validate_bonus_placements(levels, source)
     try:
+        sequences = json.loads((source / WORKSPACE_FILES["graphics_sequences"]).read_text(encoding="utf-8"))
+        validate_bonus_motion(sequences, source)
+        levels = json.loads((source / WORKSPACE_FILES["level_layouts"]).read_text(encoding="utf-8"))
+        validate_bonus_placements(levels, source)
         validate_attract_demos(levels, source)
-    except ValueError as exc:
-        raise FlickyContentError(str(exc)) from exc
-    semantics = json.loads((source / WORKSPACE_FILES["graphics_semantics"]).read_text(encoding="utf-8"))
-    validate_title_layout(semantics, source)
-    try:
+        semantics = json.loads((source / WORKSPACE_FILES["graphics_semantics"]).read_text(encoding="utf-8"))
+        validate_title_layout(semantics, source)
         validate_workspace(source)
-    except FlickyWorkspaceError as exc:
+    except ValueError as exc:
         raise FlickyContentError(str(exc)) from exc
     return {key: _sha256(source / relative) for key, relative in WORKSPACE_FILES.items()}
 

@@ -105,23 +105,28 @@ def validate_workspace(root: Path, zero_edit: bool = False, overrides: Mapping[s
     """Check every document against the snapshot's source; raise on the first fault."""
     from retrolarium_kit.games.flicky.workspace import graphics, levels, semantics, sequences, sound
 
-    for item in ARTIFACTS:
-        workspace = workspace_path(root, item, overrides)
-        if not workspace.is_file():
-            raise FlickyWorkspaceError(f"workspace artifact not found: {workspace}")
-        if item["kind"] == "assembly_source":
-            baseline = _sound_baseline(root)
-            if zero_edit and workspace.read_bytes() != baseline.read_bytes():
-                raise FlickyWorkspaceError(f"zero-edit check found a modified artifact: {workspace}")
-            sound.validate_document(sound.export_document(workspace), baseline)
-            continue
-        model = {
-            "level_document": levels,
-            "graphics_document": graphics,
-            "graphics_semantics_document": semantics,
-            "graphics_sequences_document": sequences,
-        }[item["kind"]]
-        model.validate_document(model.load_document(workspace), root)
+    try:
+        for item in ARTIFACTS:
+            workspace = workspace_path(root, item, overrides)
+            if not workspace.is_file():
+                raise FlickyWorkspaceError(f"workspace artifact not found: {workspace}")
+            if item["kind"] == "assembly_source":
+                baseline = _sound_baseline(root)
+                if zero_edit and workspace.read_bytes() != baseline.read_bytes():
+                    raise FlickyWorkspaceError(f"zero-edit check found a modified artifact: {workspace}")
+                sound.validate_document(sound.export_document(workspace), baseline)
+                continue
+            model = {
+                "level_document": levels,
+                "graphics_document": graphics,
+                "graphics_semantics_document": semantics,
+                "graphics_sequences_document": sequences,
+            }[item["kind"]]
+            model.validate_document(model.load_document(workspace), root)
+    except FlickyWorkspaceError:
+        raise
+    except ValueError as exc:
+        raise FlickyWorkspaceError(str(exc)) from exc
 
 
 def stage_sources(root: Path, destination: Path, driver_binary: Path, sound_binary: Path) -> Path:

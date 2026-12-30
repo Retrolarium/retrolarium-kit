@@ -9,11 +9,47 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
 
-from retrolarium_kit.games.flicky.workspace import build, graphics
+from retrolarium_kit.games.flicky.workspace import build, graphics, content
 from retrolarium_kit.games.flicky.workspace.content import FlickyWorkspaceError
 
 
 class GraphicsTests(unittest.TestCase):
+    def test_validator_value_error_is_a_workspace_error(self):
+        root = Path(__file__).resolve().parents[2] / "fixtures/flicky_project/flicky-source"
+        with (
+            mock.patch.object(graphics, "validate_document", side_effect=ValueError("invalid level")),
+            self.assertRaisesRegex(FlickyWorkspaceError, "invalid level"),
+        ):
+            content.validate_workspace(root)
+
+    def test_snapshot_wraps_document_validator_errors_for_the_cli(self):
+        from retrolarium_kit.games.flicky import content as snapshot
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / snapshot.SOURCE_DIRECTORY
+            for relative in snapshot.WORKSPACE_FILES.values():
+                path = source / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("{}")
+            validators = ("validate_bonus_motion", "validate_bonus_placements", "validate_title_layout")
+            with (
+                mock.patch.object(snapshot, "_canonical_rom"),
+                mock.patch.object(snapshot, "_validate_snapshot"),
+                mock.patch.object(snapshot, "validate_attract_demos"),
+                mock.patch.object(snapshot, "validate_workspace"),
+            ):
+                for name in validators:
+                    with self.subTest(validator=name):
+                        with (
+                            mock.patch.object(snapshot, "validate_bonus_motion"),
+                            mock.patch.object(snapshot, "validate_bonus_placements"),
+                            mock.patch.object(snapshot, "validate_title_layout"),
+                            mock.patch.object(snapshot, name, side_effect=ValueError("broken field")),
+                            self.assertRaisesRegex(snapshot.FlickyContentError, "broken field"),
+                        ):
+                            snapshot.validate_flicky_source_snapshot(root)
+
     def test_fonts_fill_their_slots_exactly(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

@@ -2,6 +2,8 @@
 
 ## 0.6.0 — Unreleased
 
+- Report invalid Flicky workspace documents as ordinary Kit errors.
+
 - Reject early terminators in Pac-Man menu and pause screen payloads.
 
 - Keep every Doraemon World 2 orientation when repacking edited screens.
