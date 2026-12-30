@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -349,7 +350,7 @@ class IpsTests(unittest.TestCase):
             project.write_text(
                 'schema = "retrolarium.project"\nschema_version = 1\n\n[project]\nid = "game"\n'
                 'name = "game"\nplatform = "unknown"\nprofile = "rom.v1"\nsource_mode = "rom"\n\n'
-                '[source]\nrom = "game.bin"\noriginal = "original/game.bin"\nsha256 = "00"\n',
+                f'[source]\nrom = "game.bin"\noriginal = "original/game.bin"\nsha256 = "{hashlib.sha256(original).hexdigest()}"\n',
                 encoding="utf-8",
             )
             self.assertEqual(
