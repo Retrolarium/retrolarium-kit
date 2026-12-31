@@ -317,13 +317,14 @@ def run_in_mame(
     timeout: float = 3600.0,
     watch: bool = False,
     stay: bool | None = None,
+    stop_at: int | None = None,
 ) -> dict[str, dict[str, str]]:
     """Play the movie on rom in MAME (no window, no sound, unthrottled) and
     return {frame label: {cell: hex bytes}}; a frame label is the number, or
     ``end`` for the movie's last frame. ``watch`` shows it instead: a window
     with sound at the game's speed and the frame counted in a corner, left
     open at the end until it is closed (``stay`` False: closed at the end)."""
-    from retrolarium_kit.core.project import MAME_MACHINES, configure_mame_paths
+    from retrolarium_kit.core.project import MAME_MACHINES
 
     selected = machine if machine is not None else movie.notes.get("machine") or machine_for(movie.platform)
     if not isinstance(selected, str) or selected not in MAME_MACHINES.get(movie.platform, ()):
@@ -338,7 +339,13 @@ def run_in_mame(
         raise MovieError(f"check frame {frames[0]} comes before MAME's first frame; check from {trail + 1} on")
     skip += movie.offset
     played = movie.frames[skip:] if skip >= 0 else [Frame()] * -skip + movie.frames
-    last = frames[-1] - trail
+    # Checkpoints control reads. A viewer can keep watching past the final read.
+    end = total if watch else frames[-1]
+    if stop_at is not None:
+        if not frames[-1] <= stop_at <= total:
+            raise MovieError("stop frame must cover the requested checks and lie inside the movie")
+        end = stop_at
+    last = end - trail
     played = played[:last] + [Frame()] * max(0, last - len(played))
     with tempfile.TemporaryDirectory(prefix="rlmovie-") as directory:
         folder = Path(directory)

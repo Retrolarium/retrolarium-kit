@@ -64,7 +64,14 @@ def _play(
         }
     stay = None if not watch else not (stop_at or getattr(args, "close", False))
     snapshot = movies.run_in_mame(
-        movie, args.rom.resolve(), check, mame=_mame(args), machine=spec.get("machine"), watch=watch, stay=stay
+        movie,
+        args.rom.resolve(),
+        check,
+        mame=_mame(args),
+        machine=spec.get("machine"),
+        watch=watch,
+        stay=stay,
+        stop_at=stop_at,
     )
     return spec_path, spec, snapshot, check
 
@@ -181,7 +188,7 @@ def command_plan(args: argparse.Namespace) -> None:
     rom_sha1 = hashlib.sha1(data).hexdigest()
     if args.descriptor is not None and hashlib.sha256(data).hexdigest() != revision.sha256:
         raise movies.MovieError(f"{rom} does not match revision {revision.id}")
-    if machine is None and args.descriptor is None and platform == "nes":
+    if machine is None and args.descriptor is None and platform in {"nes", "megadrive"}:
         # Hex edits change the image digest, but not the original board.
         matches = identify_digest(args.original_sha256 or hashlib.sha256(data).hexdigest())
         if len(matches) == 1:

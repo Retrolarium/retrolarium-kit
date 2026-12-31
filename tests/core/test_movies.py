@@ -98,6 +98,21 @@ class MoviePlanTests(unittest.TestCase):
             movies.write_rlmovie(Movie("nes", [Frame()], "mame", notes={"rom": sha}), path)
             self.assertEqual(sha, self.plan(root, *args)["rom"]["sha1"])
 
+    def test_megadrive_plan_keeps_the_original_region_after_hex_edits(self):
+        from unittest.mock import patch
+        from retrolarium_kit.studio.repository import repository_catalog
+
+        revisions = repository_catalog()["games"]["alien-soldier"]["revisions"]
+        with tempfile.TemporaryDirectory() as folder, patch("retrolarium_kit.core.project.load_megadrive"):
+            root = Path(folder)
+            rom = root / "edited.md"
+            rom.write_bytes(b"edited")
+            for revision in revisions:
+                args = ("--rom", rom, "--platform", "megadrive", "--original-sha256", revision["sha256"])
+                expected = {"jp": "megadrij", "eu": "megadriv"}[revision["id"]]
+                self.assertEqual(self.plan(root, *args)["plan"]["machine"], expected)
+                self.assertEqual(self.plan(root, *args, "--machine", "genesis")["plan"]["machine"], "genesis")
+
     def test_movie_plan_uses_the_exact_disassembly_build(self):
         import hashlib
         from helpers import nrom16_image, patched_manifest
@@ -187,6 +202,27 @@ class RecordingTests(unittest.TestCase):
             path.write_bytes(data)
             with self.assertRaisesRegex(MovieError, "50 Hz"):
                 movies.read_gmv(path)
+
+    def test_watching_continues_after_the_last_checkpoint(self):
+        from unittest.mock import patch
+
+        movie = Movie("nes", [Frame()] * 1000, "mame")
+        check = Check((Cell("pad", 16),), (120,))
+
+        def run(command, *, env, **kwargs):
+            self.assertEqual(Path(env["RL_MOVIE_READS"]).read_text().count("\n"), 1)
+            Path(env["RL_MOVIE_OUTPUT"]).write_text("120 pad 00\n")
+
+        with (
+            patch(
+                "retrolarium_kit.core.project.launch_image_plan",
+                return_value={"arguments": [], "working_directory": "."},
+            ),
+            patch("subprocess.run", side_effect=run) as launch,
+        ):
+            for watch, stop_at, length in ((True, None, 1000), (True, 300, 300), (False, None, 120)):
+                movies.run_in_mame(movie, Path("test.nes"), check, mame=Path("mame"), watch=watch, stop_at=stop_at)
+                self.assertEqual(launch.call_args.kwargs["env"]["RL_MOVIE_FRAMES"], str(length))
 
     def test_check_machine_overrides_recording_then_platform(self):
         from unittest.mock import patch

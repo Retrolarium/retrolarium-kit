@@ -56,6 +56,8 @@ def vs_machine(game: str, revision: str) -> str | None:
 def revision_machine(game: str, revision: str) -> str | None:
     if (game, revision) in {("smb1", "pal"), ("solomons-key", "europe")}:
         return "nespal"
+    if game == "alien-soldier":
+        return {"jp": "megadrij", "eu": "megadriv"}.get(revision)
     return vs_machine(game, revision)
 
 

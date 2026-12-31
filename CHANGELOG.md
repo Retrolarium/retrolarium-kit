@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Keep the original Alien Soldier region after Hex edits. Play recordings to the
+  end unless a stop frame is specified, even with earlier checkpoints.
+
 - Separate private game data, built assemblers and MAME checks into explicit
   integration groups; do not discover sibling game repositories automatically.
 
