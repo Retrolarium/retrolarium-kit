@@ -2,6 +2,8 @@
 
 ## 0.6.0 — Unreleased
 
+- Align the package dependency on Core with the coordinated CI revision.
+
 - Assemble separate Z80 programs before the Mega Drive main program when
   overriding the bundled recipe with a container.
 
