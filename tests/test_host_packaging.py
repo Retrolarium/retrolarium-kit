@@ -18,6 +18,17 @@ with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
     spec.loader.exec_module(package)
 
 
+def license_fixture(toolchains):
+    path = toolchains / "licenses" / "fixture.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"synthetic license\n")
+    return {
+        "license_file": "licenses/fixture.txt",
+        "license_size": path.stat().st_size,
+        "license_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
+
+
 class HostPackagingTests(unittest.TestCase):
     def test_each_release_host_stages_only_its_payloads_and_corresponding_sources(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -25,7 +36,12 @@ class HostPackagingTests(unittest.TestCase):
             toolchains = root / package.TOOLCHAINS
             manifest = {"distribution": {}, "components": {"fixture": {"hosts": {}, "corresponding_sources": {}}}}
             component = manifest["components"]["fixture"]
-            tracked = ["pyproject.toml", (package.TOOLCHAINS / "manifest.json").as_posix()]
+            component.update(license_fixture(toolchains))
+            tracked = [
+                (package.TOOLCHAINS / "licenses/fixture.txt").as_posix(),
+                "pyproject.toml",
+                (package.TOOLCHAINS / "manifest.json").as_posix(),
+            ]
             (root / "pyproject.toml").write_text("[project]\nname='fixture'\nversion='1.0'\n")
             for host in package.PLATFORMS:
                 names = [f"payloads/{host}/fixture/tool"]
@@ -64,6 +80,25 @@ class HostPackagingTests(unittest.TestCase):
                         self.assertEqual(host == "windows-x86", any(staged.rglob("msvcr100.dll")))
                         self.assertEqual([], package.problems(staged, [host]))
             self.assertEqual(manifest, json.loads(manifest_path.read_text()))
+
+    def test_source_only_staging_preserves_hashed_license_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tools = root / package.TOOLCHAINS
+            license = license_fixture(tools)
+            manifest = {
+                "distribution": {"linux-x86_64": "synthetic"},
+                "components": {"fixture": {**license, "hosts": {"linux-x86_64": {"files": []}}}},
+            }
+            path = tools / "manifest.json"
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            names = [path.relative_to(root).as_posix(), (package.TOOLCHAINS / license["license_file"]).as_posix()]
+            with mock.patch.object(package.subprocess, "check_output", return_value="\0".join(names).encode()):
+                destination = root / "output"
+                package.stage(destination, "linux-x86_64", root, include_payloads=False)
+            staged = destination / package.TOOLCHAINS
+            package.validate_licenses(staged, json.loads((staged / "manifest.json").read_text()))
+            self.assertEqual((staged / license["license_file"]).read_bytes(), b"synthetic license\n")
 
     def test_payload_checker_defaults_to_all_four_release_hosts(self):
         checker = sys.modules[package.problems.__module__]
@@ -104,12 +139,19 @@ class HostPackagingTests(unittest.TestCase):
                     }
                 },
             }
+            manifest["components"]["fixture"].update(license_fixture(toolchains))
             manifest_path = toolchains / "manifest.json"
             manifest_path.write_text(json.dumps(manifest))
             (root / "pyproject.toml").write_text("[project]\nname='fixture'\nversion='1.0'\n")
             self.assertEqual([], package.problems(toolchains, ["linux-x86_64"]))
             destination = root / "staged"
-            names = "pyproject.toml\0" + manifest_path.relative_to(root).as_posix() + "\0"
+            names = (
+                "pyproject.toml\0"
+                + manifest_path.relative_to(root).as_posix()
+                + "\0"
+                + (package.TOOLCHAINS / "licenses/fixture.txt").as_posix()
+                + "\0"
+            )
             with mock.patch.object(package.subprocess, "check_output", return_value=names.encode()):
                 package.stage(destination, "linux-x86_64", root)
             copied = json.loads((destination / package.TOOLCHAINS / "manifest.json").read_text())

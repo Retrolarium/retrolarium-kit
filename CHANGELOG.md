@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Preserve exact toolchain license bytes across Git checkouts and verify their
+  sizes and hashes in source-only and final staging.
+
 - Align the package dependency on Core with the coordinated CI revision.
 
 - Assemble separate Z80 programs before the Mega Drive main program when

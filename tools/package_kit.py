@@ -8,6 +8,7 @@ enter a temporary build tree. No downloads or toolchain builds are performed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -67,6 +68,7 @@ def stage(destination: Path, host: str, root: Path = ROOT, *, include_payloads: 
             name: value for name, value in manifest["host_build_environments"].items() if name == host
         }
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    validate_licenses(destination / TOOLCHAINS, manifest)
     if not include_payloads:
         return
     for record in payloads:
@@ -77,9 +79,23 @@ def stage(destination: Path, host: str, root: Path = ROOT, *, include_payloads: 
     validate_staged_host(destination / TOOLCHAINS, host)
 
 
+def validate_licenses(toolchains: Path, manifest: dict) -> None:
+    for name, component in manifest["components"].items():
+        license_file = component.get("license_file")
+        relative = Path(license_file) if isinstance(license_file, str) else Path()
+        if relative.is_absolute() or ".." in relative.parts or relative.parts[:1] != ("licenses",):
+            raise ValueError(f"{name}: invalid toolchain license path")
+        data = (toolchains / relative).read_bytes()
+        if len(data) != component.get("license_size") or hashlib.sha256(data).hexdigest() != component.get(
+            "license_sha256"
+        ):
+            raise ValueError(f"{name}: toolchain license differs from the manifest")
+
+
 def validate_staged_host(toolchains: Path, host: str) -> None:
     """The staged manifest and payload inventory describe exactly one host."""
     manifest = json.loads((toolchains / "manifest.json").read_text(encoding="utf-8"))
+    validate_licenses(toolchains, manifest)
     if set(manifest["distribution"]) != {host}:
         raise ValueError("Kit staging contains another host's distribution entries")
     expected = set()

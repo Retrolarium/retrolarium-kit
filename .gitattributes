@@ -1,3 +1,6 @@
 
 # Unified patches preserve upstream context whitespace.
 *.patch text eol=lf whitespace=-blank-at-eol
+
+# License sizes and SHA-256 values describe exact upstream bytes.
+/src/retrolarium_kit/core/toolchains/licenses/** -text
