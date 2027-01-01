@@ -692,7 +692,10 @@ Drive projects use `asl-p2bin-v1`. `project build` therefore needs neither
 Docker nor a local compiler directory; pass `--container IMAGE` only when an
 explicit compatibility build is wanted (`--container default` runs the image the
 manifest names as `default_container`). The kit never starts Docker on its own:
-a manifest without a bundled recipe fails with the `--container` to add.
+a manifest without a bundled recipe fails with the `--container` to add. For
+Mega Drive projects with separate Z80 sources, the override image must provide
+`asl` and `p2bin` on PATH. The kit checks the assembled spans before building
+the 68000 code.
 
 Build or install the kit from a checkout of this repository. A wheel carries the
 assembler payloads, which are not tracked: build them first with

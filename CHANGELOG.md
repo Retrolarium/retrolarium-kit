@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Assemble separate Z80 programs before the Mega Drive main program when
+  overriding the bundled recipe with a container.
+
 - Replace movie golden values atomically only after MAME returns every requested
   measurement.
 

@@ -194,13 +194,33 @@ def _run_build_process(
         raise ProjectError(f"project build failed with exit code {result.returncode}" + (f":\n{tail}" if tail else ""))
 
 
-def _docker_build(operation: dict[str, Any], project_directory: Path, selected_container: str) -> dict[str, str]:
+def _docker_build(
+    operation: dict[str, Any], project_directory: Path, selected_container: str, output: Path
+) -> dict[str, str]:
     if operation.get("z80_prebuild"):
-        raise ProjectError("container build cannot assemble declared Z80 sources")
+        if (
+            operation.get("runner") != "retrolarium-kit"
+            or operation.get("recipe") != "asl-p2bin-v1"
+            or operation.get("toolchain_suite") != "megadrive"
+            or operation.get("argv") is not None
+        ):
+            raise ProjectError("container Z80 prebuild requires the bundled Mega Drive recipe")
+        # Validate the mount and image before clearing any previous outputs.
+        try:
+            docker_run_command(selected_container, project_directory, [])
+        except ContainerError as exc:
+            raise ProjectError(str(exc)) from exc
+        _asl_build(operation, project_directory, output, selected_container)
+    else:
+        _container_step(_operation_argv(operation), project_directory, selected_container)
+    return {"kind": "docker", "container": selected_container}
+
+
+def _container_step(argv: list[str], project_directory: Path, selected_container: str) -> None:
     # Named, so a build that runs out of time is stopped, not only its client.
     name = f"retrolarium-build-{uuid.uuid4().hex[:12]}"
     try:
-        command = docker_run_command(selected_container, project_directory, _operation_argv(operation), name=name)
+        command = docker_run_command(selected_container, project_directory, argv, name=name)
     except ContainerError as exc:
         raise ProjectError(str(exc)) from exc
     _run_build_process(
@@ -210,7 +230,6 @@ def _docker_build(operation: dict[str, Any], project_directory: Path, selected_c
             ["docker", "kill", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60
         ),
     )
-    return {"kind": "docker", "container": selected_container}
 
 
 def _project_relative_path(project_directory: Path, value: object, name: str) -> tuple[Path, str]:
@@ -313,8 +332,18 @@ def _asl_build(
     operation: dict[str, Any],
     project_directory: Path,
     output: Path,
-    suite: ResolvedToolchain,
+    suite: ResolvedToolchain | str,
 ) -> None:
+    def run(argv: list[str]) -> None:
+        if isinstance(suite, str):
+            _container_step(argv, project_directory, suite)
+        else:
+            _run_build_process(
+                [str(suite.command(argv[0])), *argv[1:]],
+                project_directory=project_directory,
+                environment=suite.process_environment(),
+            )
+
     source, source_relative = _project_relative_path(project_directory, operation.get("source"), "AS source")
     object_file, object_relative = _project_relative_path(
         project_directory, operation.get("object"), "AS object output"
@@ -340,9 +369,9 @@ def _asl_build(
         z80_object.unlink(missing_ok=True)
         z80_output.unlink(missing_ok=True)
         z80_listing.unlink(missing_ok=True)
-        _run_build_process(
+        run(
             [
-                str(suite.command("asl")),
+                "asl",
                 "-xx",
                 "-n",
                 "-q",
@@ -357,13 +386,9 @@ def _asl_build(
                 z80_object_relative,
                 z80_source_relative,
             ],
-            project_directory=project_directory,
-            environment=suite.process_environment(),
         )
-        _run_build_process(
-            [str(suite.command("p2bin")), z80_object_relative, z80_output_relative, "-p=FF"],
-            project_directory=project_directory,
-            environment=suite.process_environment(),
+        run(
+            ["p2bin", z80_object_relative, z80_output_relative, "-p=FF"],
         )
         # Older recipes do not describe the ROM span of each program.
         if "rom_offset" in item or "rom_size" in item:
@@ -394,9 +419,9 @@ def _asl_build(
     )
     object_file.unlink(missing_ok=True)
     output.unlink(missing_ok=True)
-    _run_build_process(
+    run(
         [
-            str(suite.command("asl")),
+            "asl",
             "-xx",
             "-n",
             "-q",
@@ -409,18 +434,14 @@ def _asl_build(
             object_relative,
             wrapper_relative,
         ],
-        project_directory=project_directory,
-        environment=suite.process_environment(),
     )
-    _run_build_process(
+    run(
         [
-            str(suite.command("p2bin")),
+            "p2bin",
             object_relative,
             output.relative_to(project_directory).as_posix(),
             "-p=FF",
         ],
-        project_directory=project_directory,
-        environment=suite.process_environment(),
     )
 
 
@@ -475,7 +496,7 @@ def build_project(
             raise ProjectError("--container default needs a default_container in the build operation")
         container = default_container
     if container is not None:
-        runner = _docker_build(operation, project_directory, container)
+        runner = _docker_build(operation, project_directory, container, output)
     elif operation.get("runner") == "retrolarium-kit":
         runner = _bundled_build(operation, project_directory, output, toolchain_cache)
     elif default_container is not None:

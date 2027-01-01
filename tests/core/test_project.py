@@ -494,6 +494,47 @@ class ProjectOperationTests(unittest.TestCase):
             name = calls[0][calls[0].index("--name") + 1]
             self.assertEqual(["docker", "kill", name], calls[1])
 
+    def test_container_override_assembles_z80_before_the_main_program(self):
+        from retrolarium_kit.core.project import _docker_build
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "main.s").touch()
+            (root / "sound.asm").touch()
+            operation = {
+                "runner": "retrolarium-kit",
+                "recipe": "asl-p2bin-v1",
+                "toolchain_suite": "megadrive",
+                "source": "main.s",
+                "object": "build/main.p",
+                "z80_prebuild": [
+                    {
+                        "source": "sound.asm",
+                        "object": "build/sound.p",
+                        "output": "build/sound.bin",
+                        "rom_offset": 20,
+                        "rom_size": 2,
+                    }
+                ],
+            }
+            steps = []
+
+            def assemble(command, **kwargs):
+                self.assertEqual(command[:2], ["docker", "run"])
+                args = command[command.index("test-as:1") + 1 :]
+                steps.append(args)
+                if args[0] == "p2bin":
+                    (root / args[2]).write_bytes(b"ok")
+
+            with patch("retrolarium_kit.core.project._run_build_process", side_effect=assemble):
+                result = _docker_build(operation, root, "test-as:1", root / "rebuilt.bin")
+            self.assertEqual(result, {"kind": "docker", "container": "test-as:1"})
+            self.assertEqual([step[0] for step in steps], ["asl", "p2bin", "asl", "p2bin"])
+            self.assertEqual(steps[0][-1], "sound.asm")
+            self.assertEqual(steps[1][2], "build/sound.bin")
+            self.assertEqual(steps[2][-1], "build/retrolarium-main.68k")
+            self.assertEqual((root / "rebuilt.bin").read_bytes(), b"ok")
+
     def test_overlapping_programs_must_agree_after_assembly(self):
         from unittest.mock import Mock
         from retrolarium_kit.core.project import _asl_build
