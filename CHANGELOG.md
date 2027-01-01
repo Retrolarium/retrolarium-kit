@@ -2,6 +2,8 @@
 
 ## 0.6.0 — Unreleased
 
+- Require separate original and working images in ROM projects.
+
 - Keep the original Alien Soldier region after Hex edits. Play recordings to the
   end unless a stop frame is specified, even with earlier checkpoints.
 

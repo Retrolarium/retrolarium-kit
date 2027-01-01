@@ -102,6 +102,11 @@ class OriginalIdentityTests(unittest.TestCase):
                 + '"\n'
             )
             self.assertIsNotNone(rom_as_is(project))
+            descriptor = project.read_text()
+            project.write_text(descriptor.replace("edited.bin", "./original.bin"))
+            with self.assertRaisesRegex(StudioProjectError, "different files"):
+                rom_as_is(project)
+            project.write_text(descriptor)
             (root / "original.bin").write_bytes(original[:4])
             with self.assertRaisesRegex(StudioProjectError, "identity"):
                 rom_as_is(project)
