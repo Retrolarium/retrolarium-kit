@@ -2,6 +2,8 @@
 
 ## 0.6.0 — Unreleased
 
+- Include license identity metadata in the synthetic CRT architecture fixtures.
+
 - Use the Core contract that matches generated Z80 resources with their analysis
   fragments.
 

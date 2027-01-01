@@ -28,9 +28,18 @@ class WindowsCrtArchitectureTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_bytes(data)
         record = {"package_path": relative, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        license_data = b"synthetic tool license\n"
+        license_path = root / "licenses" / "tool.txt"
+        license_path.parent.mkdir()
+        license_path.write_bytes(license_data)
+        license_record = {
+            "license_file": "licenses/tool.txt",
+            "license_size": len(license_data),
+            "license_sha256": hashlib.sha256(license_data).hexdigest(),
+        }
         manifest = {
             "distribution": {"windows-x86_64": "local LLVM"},
-            "components": {"tool": {"hosts": {"windows-x86_64": {"files": [record]}}}},
+            "components": {"tool": {**license_record, "hosts": {"windows-x86_64": {"files": [record]}}}},
         }
         (root / "manifest.json").write_text(json.dumps(manifest))
 
