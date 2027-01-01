@@ -417,17 +417,29 @@ def run_in_mame(
         error = Path(str(output) + ".error")
         if error.is_file():
             raise MovieError(f"the MAME movie script failed: {error.read_text(encoding='utf-8').strip()}")
-        if not output.is_file():
+        if result.returncode or not output.is_file():
             raise MovieError(
                 f"MAME stopped before the movie ended (exit {result.returncode}): "
                 f"{(result.stdout + result.stderr).strip()[-600:]}"
             )
         snapshot: dict[str, dict[str, str]] = {}
-        for line in output.read_text(encoding="utf-8").splitlines():
-            frame, name, value = line.split(" ", 2)
-            number = int(frame) + trail
-            label = "end" if number == total and "end" in check.frames else str(number)
-            snapshot.setdefault(label, {})[name] = value
+        pending = {(frame, cell.name): cell.length for frame in frames for cell in check.cells}
+        if not pending:
+            raise MovieError("no movie measurements requested")
+        try:
+            for line in output.read_text(encoding="utf-8").splitlines():
+                frame, name, value = line.split(" ", 2)
+                number = int(frame) + trail
+                length = pending.pop((number, name), None)
+                if length is None or len(bytes.fromhex(value)) != length:
+                    raise MovieError(f"unexpected measurement at frame {number} for {name}")
+                label = "end" if number == total and "end" in check.frames else str(number)
+                snapshot.setdefault(label, {})[name] = value
+        except ValueError as exc:
+            raise MovieError(f"invalid movie measurement: {exc}") from exc
+        if pending:
+            frame, name = next(iter(pending))
+            raise MovieError(f"missing measurement at frame {frame} for {name}")
         return snapshot
 
 

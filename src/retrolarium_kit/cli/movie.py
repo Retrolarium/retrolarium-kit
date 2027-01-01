@@ -77,10 +77,12 @@ def _play(
 
 
 def command_golden(args: argparse.Namespace) -> None:
+    from retrolarium_kit.core.file_io import atomic_write
+
     for check_path in args.checks:
         spec_path, spec, snapshot, _check = _play(args, check_path, golden=True)
         spec["expected"] = {label: snapshot[label] for label in sorted(snapshot, key=_frame_order)}
-        spec_path.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8", newline="\n")
+        atomic_write(spec_path, (json.dumps(spec, indent=2) + "\n").encode("utf-8"))
         print(f"[OK] {spec_path.name}: expected values for {len(snapshot)} frame(s) written")
 
 

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -203,6 +204,52 @@ class RecordingTests(unittest.TestCase):
             with self.assertRaisesRegex(MovieError, "50 Hz"):
                 movies.read_gmv(path)
 
+    def test_golden_only_replaces_complete_measurements(self):
+        from argparse import Namespace
+        from unittest.mock import patch
+        from retrolarium_kit.cli.movie import command_golden
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "check.json"
+            args = Namespace(checks=[path], rom=path.with_suffix(".nes"), mame=path)
+            movies.write_rlmovie(Movie("nes", [Frame(), Frame()], "mame"), path.with_suffix(".rlmovie"))
+            spec = {
+                "schema": "retrolarium.movie-check",
+                "schema_version": 1,
+                "movie": "check.rlmovie",
+                "cells": {"pad": {"address": 16}},
+                "frames": [1, "end"],
+                "expected": {"end": {"pad": "ff"}},
+            }
+            before = json.dumps(spec).encode()
+            path.write_bytes(before)
+            complete = "1 pad 00\n2 pad 02\n"
+
+            def run(command, *, env, **kwargs):
+                Path(env["RL_MOVIE_OUTPUT"]).write_text(output)
+                return subprocess.CompletedProcess(command, code, "", "")
+
+            with (
+                patch(
+                    "retrolarium_kit.core.project.launch_image_plan",
+                    return_value={"arguments": [], "working_directory": "."},
+                ),
+                patch("subprocess.run", side_effect=run),
+            ):
+                for code, output in [
+                    (1, complete),
+                    (0, ""),
+                    (0, "1 pad 00\n"),
+                    (0, complete + complete),
+                    (0, complete.replace("02", "0200")),
+                ]:
+                    with self.assertRaises(MovieError):
+                        command_golden(args)
+                    self.assertEqual(path.read_bytes(), before)
+                code, output = 0, complete
+                command_golden(args)
+                self.assertEqual(json.loads(path.read_bytes())["expected"], {"1": {"pad": "00"}, "end": {"pad": "02"}})
+
     def test_watching_continues_after_the_last_checkpoint(self):
         from unittest.mock import patch
 
@@ -212,6 +259,7 @@ class RecordingTests(unittest.TestCase):
         def run(command, *, env, **kwargs):
             self.assertEqual(Path(env["RL_MOVIE_READS"]).read_text().count("\n"), 1)
             Path(env["RL_MOVIE_OUTPUT"]).write_text("120 pad 00\n")
+            return subprocess.CompletedProcess(command, 0)
 
         with (
             patch(
@@ -232,6 +280,7 @@ class RecordingTests(unittest.TestCase):
 
         def run(command, *, env, **kwargs):
             Path(env["RL_MOVIE_OUTPUT"]).write_text("1 pad 00\n")
+            return subprocess.CompletedProcess(command, 0)
 
         with (
             patch(

@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Replace movie golden values atomically only after MAME returns every requested
+  measurement.
+
 - Require separate original and working images in ROM projects.
 
 - Keep the original Alien Soldier region after Hex edits. Play recordings to the
