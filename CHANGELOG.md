@@ -2,6 +2,9 @@
 
 ## 0.6.0 — Unreleased
 
+- Use the Core contract that matches generated Z80 resources with their analysis
+  fragments.
+
 - Preserve exact toolchain license bytes across Git checkouts and verify their
   sizes and hashes in source-only and final staging.
 
